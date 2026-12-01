@@ -2,11 +2,10 @@ const express = require('express');
 const router = express.Router();
 const staffController = require('../../controllers/staff.controller');
 const { authenticate } = require('../../middleware/auth.middleware');
-const { authorize } = require('../../middleware/rbac.middleware');
+const { permit } = require('../../middleware/rbac.middleware');
 const { resolveTenant } = require('../../middleware/tenantIsolation.middleware');
-const { ROLES } = require('../../constants/roles');
 
-router.use(authenticate, resolveTenant, authorize(ROLES.OWNER));
+router.use(authenticate, resolveTenant, permit('staff.manage'));
 
 router.get('/', staffController.getStaff);
 router.post('/', staffController.createStaff);

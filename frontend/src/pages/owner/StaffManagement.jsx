@@ -95,7 +95,7 @@ const StaffManagement = () => {
           color={role === 'kitchen' ? 'purple' : 'blue'}
           className="rounded text-[11px] font-medium capitalize"
         >
-          {role === 'kitchen' ? 'Kitchen Display' : 'Front Desk / Cashier'}
+          {role.replaceAll('_', ' ')}
         </Tag>
       ),
     },
@@ -228,7 +228,9 @@ const StaffManagement = () => {
           >
             <Select className="rounded-lg text-xs">
               <Option value="receptionist">Receptionist / Front Desk Manager</Option>
-              <Option value="kitchen">Kitchen Staff (KDS Display Terminal)</Option>
+              <Option value="kitchen">Kitchen staff</Option>
+              {['manager','chef','waiter','cashier','accountant','housekeeping'].map(role =>
+                <Option key={role} value={role}>{role[0].toUpperCase() + role.slice(1)}</Option>)}
             </Select>
           </Form.Item>
           <Form.Item name="phone" label={<span className="text-xs font-medium text-slate-700">Mobile Phone</span>}>

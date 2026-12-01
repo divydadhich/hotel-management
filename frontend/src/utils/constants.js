@@ -25,8 +25,8 @@ export const PAYMENT_STATUS = {
   PARTIALLY_REFUNDED: 'partially_refunded',
 };
 
-export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
-export const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000';
+export const API_BASE_URL = import.meta.env.VITE_API_URL || '/api/v1';
+export const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || window.location.origin;
 export const APP_NAME = import.meta.env.VITE_APP_NAME || 'HotelSaaS';
 
 export const STATUS_COLORS = {
@@ -48,4 +48,6 @@ export const ROLE_DASHBOARD_ROUTES = {
   [ROLES.OWNER]: '/dashboard',
   [ROLES.RECEPTIONIST]: '/receptionist',
   [ROLES.KITCHEN]: '/kitchen',
+  chef: '/kitchen', manager: '/orders', cashier: '/receptionist', waiter: '/receptionist',
+  accountant: '/dashboard', housekeeping: '/staff-account',
 };

@@ -24,6 +24,7 @@ const tenantSchema = new mongoose.Schema(
     welcomeMessage: { type: String, default: 'Welcome! Scan to order.' },
     customDomain: { type: String, default: null },
     description: { type: String, maxlength: 500 },
+    provisioningHash: { type: String, select: false },
     businessType: { type: String, enum: ['restaurant', 'hotel', 'cafe', 'bar', 'other'], default: 'restaurant' },
   },
   { timestamps: true }

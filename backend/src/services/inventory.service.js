@@ -1,138 +1,53 @@
-const mongoose = require('mongoose');
 const InventoryItem = require('../models/InventoryItem.model');
+const Recipe = require('../models/Recipe.model');
 const StockTransaction = require('../models/StockTransaction.model');
-const { TRANSACTION_TYPES } = require('../models/StockTransaction.model');
+const { TRANSACTION_TYPES } = StockTransaction;
+const { fail, transaction } = require('../utils/transaction');
 
-/**
- * Record a stock transaction and update the inventory item's currentStock atomically.
- * Returns the created transaction document.
- */
-const recordStockTransaction = async ({
-  tenantId,
-  inventoryItemId,
-  type,
-  quantity,
-  unitCost = 0,
-  referenceType = 'manual',
-  referenceId = null,
-  batchNumber,
-  expiryDate,
-  reason,
-  performedBy,
-  session = null,
-}) => {
-  const item = await InventoryItem.findOne({ _id: inventoryItemId, tenantId });
-  if (!item) {
-    throw Object.assign(new Error('Inventory item not found'), { statusCode: 404 });
-  }
-
-  const stockBefore = item.currentStock;
-
-  // For outflow types, quantity is recorded as negative
-  const isOutflow = [
-    TRANSACTION_TYPES.SALE_DEDUCTION,
-    TRANSACTION_TYPES.ADJUSTMENT_SUBTRACT,
-    TRANSACTION_TYPES.WASTAGE,
-    TRANSACTION_TYPES.TRANSFER_OUT,
-  ].includes(type);
-
-  const absQty = Math.abs(quantity);
-  const signedQty = isOutflow ? -absQty : absQty;
-  const stockAfter = Math.max(0, stockBefore + signedQty);
-
-  if (isOutflow && stockBefore < absQty) {
-    // Allow deduction but clamp to 0
-  }
-
-  const totalCost = Math.round(absQty * unitCost * 100) / 100;
-
-  const txn = new StockTransaction({
-    tenantId,
-    inventoryItemId,
-    type,
-    quantity: signedQty,
-    unitCost,
-    totalCost,
-    stockBefore,
-    stockAfter,
-    referenceType,
-    referenceId,
-    batchNumber,
-    expiryDate,
-    reason,
-    performedBy,
-  });
-
-  // Update item stock and cost tracking
-  item.currentStock = stockAfter;
-
-  if (!isOutflow && unitCost > 0) {
-    item.lastPurchaseCost = unitCost;
-    // Weighted average cost
-    const prevValue = stockBefore * (item.averageCost || 0);
-    const newValue = absQty * unitCost;
-    const totalQty = stockBefore + absQty;
-    item.averageCost = totalQty > 0 ? Math.round(((prevValue + newValue) / totalQty) * 100) / 100 : unitCost;
+const outward = new Set(['sale_deduction','adjustment_subtract','wastage','transfer_out']);
+function movement(stock, type, quantity) {
+  quantity = Number(quantity);
+  if (!Object.values(TRANSACTION_TYPES).includes(type) || !Number.isFinite(quantity) || quantity <= 0) fail(422, 'Invalid stock movement');
+  const signed = outward.has(type) ? -quantity : quantity;
+  const after = Number((stock + signed).toFixed(6));
+  if (after < 0) fail(409, 'Insufficient stock');
+  if (after === stock) fail(422, 'Stock precision is six decimal places');
+  return { signed, after };
+}
+// Called inside the surrounding purchase, preparation or opening-stock transaction.
+async function postMovement(input) {
+  const { tenantId, inventoryItemId, type, quantity, referenceType = 'manual', referenceId,
+    reason, performedBy, batchNumber, expiryDate } = input;
+  const item = await InventoryItem.findOne({ _id: inventoryItemId, tenantId, isActive: true });
+  if (!item) fail(404, 'Inventory item unavailable');
+  if (input.unit && input.unit !== item.unit) fail(409, 'Recipe and ingredient stock units differ');
+  const { signed, after } = movement(item.currentStock, type, quantity);
+  const unitCost = Number(input.unitCost ?? item.averageCost ?? 0);
+  if (!Number.isFinite(unitCost) || unitCost < 0) fail(422, 'Invalid stock cost');
+  const before = item.currentStock;
+  if (signed > 0 && unitCost > 0) {
+    item.averageCost = Number(((before * item.averageCost + signed * unitCost) / after).toFixed(4));
     item.purchaseCost = unitCost;
+    item.lastPurchaseCost = unitCost;
   }
-
+  item.currentStock = after;
   if (batchNumber) item.batchNumber = batchNumber;
   if (expiryDate) item.expiryDate = expiryDate;
-
-  const opts = session ? { session } : {};
-  await txn.save(opts);
-  await item.save(opts);
-
-  return txn;
-};
-
-/**
- * Deduct ingredients for an order based on recipes.
- * Returns array of transactions created.
- */
-const deductIngredientsForOrder = async ({ tenantId, orderId, items, performedBy, session = null }) => {
-  const Recipe = require('../models/Recipe.model');
-  const transactions = [];
-
-  for (const orderItem of items) {
-    // Find active recipe for this menu item
-    const recipe = await Recipe.findOne({
-      tenantId,
-      menuItemId: orderItem.menuItemId,
-      isActive: true,
-      autoDeductOnOrder: true,
-    });
-
-    if (!recipe) continue; // No recipe configured for auto-deduction
-
+  await item.save();
+  return StockTransaction.create({ tenantId, inventoryItemId, type, quantity: signed, unitCost,
+    totalCost: Number((Math.abs(signed) * unitCost).toFixed(2)), stockBefore: before, stockAfter: after,
+    referenceType, referenceId, batchNumber, expiryDate, reason, performedBy });
+}
+const recordStockTransaction = input => transaction(() => postMovement(input));
+async function deductIngredientsForOrder({ tenantId, orderId, items, performedBy }) {
+  for (const line of items) {
+    const recipe = await Recipe.findOne({ tenantId, menuItemId: line.menuItemId, isActive: true, autoDeductOnOrder: true });
+    if (!recipe) continue;
     for (const ingredient of recipe.ingredients) {
-      const qtyNeeded = ingredient.quantity * orderItem.quantity;
-      try {
-        const txn = await recordStockTransaction({
-          tenantId,
-          inventoryItemId: ingredient.inventoryItemId,
-          type: TRANSACTION_TYPES.SALE_DEDUCTION,
-          quantity: qtyNeeded,
-          unitCost: ingredient.costPerUnit,
-          referenceType: 'order',
-          referenceId: orderId,
-          reason: `Order deduction: ${orderItem.name} x${orderItem.quantity}`,
-          performedBy,
-          session,
-        });
-        transactions.push(txn);
-      } catch (err) {
-        // Log but don't block order completion
-        console.error(`Inventory deduction failed for ${ingredient.name}:`, err.message);
-      }
+      await postMovement({ tenantId, inventoryItemId: ingredient.inventoryItemId, type: 'sale_deduction',
+        quantity: ingredient.quantity * line.quantity / recipe.servings, unit: ingredient.unit,
+        referenceType: 'order', referenceId: orderId, performedBy, reason: 'Kitchen preparation' });
     }
   }
-
-  return transactions;
-};
-
-module.exports = {
-  recordStockTransaction,
-  deductIngredientsForOrder,
-  TRANSACTION_TYPES,
-};
+}
+module.exports = { postMovement, recordStockTransaction, deductIngredientsForOrder, movement, TRANSACTION_TYPES };

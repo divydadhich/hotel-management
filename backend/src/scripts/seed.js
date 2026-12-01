@@ -12,34 +12,22 @@ const BusinessSettings = require('../models/BusinessSettings.model');
 const Table = require('../models/Table.model');
 const MenuCategory = require('../models/MenuCategory.model');
 const MenuItem = require('../models/MenuItem.model');
-const Order = require('../models/Order.model');
-const Review = require('../models/Review.model');
 const Coupon = require('../models/Coupon.model');
-const Customer = require('../models/Customer.model');
 const { ROLES } = require('../constants/roles');
 const { SUBSCRIPTION_STATUS } = require('../constants/subscriptionStatus');
 
 const seed = async () => {
   try {
-    const mongoUri = process.env.MONGODB_URI || 'mongodb://localhost:27017/hotel-saas';
-    await mongoose.connect(mongoUri);
-    console.log('✅ Connected to MongoDB for seeding');
-
-    // 1. Super Admin
-    let superAdmin = await User.findOne({ email: process.env.SUPER_ADMIN_EMAIL || 'admin@platform.com', tenantId: null });
-    if (!superAdmin) {
-      const passwordHash = await bcrypt.hash(process.env.SUPER_ADMIN_PASSWORD || 'SuperAdmin@123', 12);
-      superAdmin = await User.create({
-        name: 'Platform Super Admin',
-        email: process.env.SUPER_ADMIN_EMAIL || 'admin@platform.com',
-        passwordHash,
-        role: ROLES.SUPER_ADMIN,
-        tenantId: null,
-      });
-      console.log('✅ Created Super Admin:', superAdmin.email);
-    } else {
-      console.log('ℹ️  Super Admin already exists:', superAdmin.email);
+    const mongoUri = process.env.MONGODB_URI;
+    if (process.env.NODE_ENV === 'production' || !mongoUri || !new URL(mongoUri).pathname.endsWith('_demo')) {
+      throw new Error('Demo seeding requires a non-production database ending in _demo');
     }
+    const demoPassword = process.env.DEMO_STAFF_PASSWORD;
+    if (!demoPassword || demoPassword.length < 12 || bcrypt.truncates(demoPassword)) throw new Error('Set DEMO_STAFF_PASSWORD (12 characters minimum, 72 bytes maximum)');
+
+    await mongoose.connect(mongoUri, { autoIndex: false });
+    await require('./indexes').check();
+    console.log(' Connected to MongoDB for seeding');
 
     // 2. Subscription Plans
     const plans = [
@@ -109,31 +97,21 @@ const seed = async () => {
       const existing = await SubscriptionPlan.findOne({ slug: planData.slug });
       if (!existing) {
         await SubscriptionPlan.create(planData);
-        console.log(`✅ Subscription plan created: ${planData.name}`);
+        console.log(` Subscription plan created: ${planData.name}`);
       } else {
-        console.log(`ℹ️  Subscription plan already exists: ${planData.name}`);
+        console.log(`  Subscription plan already exists: ${planData.name}`);
       }
     }
 
     // 3. Demo Tenant: "Royal Palace Restaurant"
     let tenant = await Tenant.findOne({ slug: 'royal-palace' });
     if (tenant) {
-      // Clean up for fresh seed
-      await User.deleteMany({ tenantId: tenant._id });
-      await Table.deleteMany({ tenantId: tenant._id });
-      await MenuCategory.deleteMany({ tenantId: tenant._id });
-      await MenuItem.deleteMany({ tenantId: tenant._id });
-      await BusinessSettings.deleteMany({ tenantId: tenant._id });
-      await Subscription.deleteMany({ tenantId: tenant._id });
-      await Order.deleteMany({ tenantId: tenant._id });
-      await Review.deleteMany({ tenantId: tenant._id });
-      await Coupon.deleteMany({ tenantId: tenant._id });
-      await Customer.deleteMany({ tenantId: tenant._id });
-      await Tenant.deleteOne({ _id: tenant._id });
-      console.log('🔄 Re-seeding Royal Palace...');
+      console.log('Demo tenant already exists; retaining all records');
+      await mongoose.disconnect();
+      return;
     }
 
-    {
+    await require('../utils/transaction').transaction(async () => {
       tenant = await Tenant.create({
         name: 'Royal Palace Restaurant',
         slug: 'royal-palace',
@@ -151,10 +129,10 @@ const seed = async () => {
         description: 'Authentic Indian royal cuisine & fine dining experience.',
         businessType: 'restaurant',
       });
-      console.log('✅ Demo tenant created: Royal Palace Restaurant');
+      console.log(' Demo tenant created: Royal Palace Restaurant');
 
       // Tenant Owner
-      const ownerHash = await bcrypt.hash('Owner@123', 12);
+      const ownerHash = await bcrypt.hash(demoPassword, 12);
       await User.create({
         name: 'Rajesh Singhania',
         email: 'owner@royalpalace.com',
@@ -163,10 +141,9 @@ const seed = async () => {
         tenantId: tenant._id,
         phone: '+91 98765 43210',
       });
-      console.log('✅ Tenant Owner created: owner@royalpalace.com / Owner@123');
 
       // Receptionist
-      const staffHash = await bcrypt.hash('Staff@123', 12);
+      const staffHash = await bcrypt.hash(demoPassword, 12);
       await User.create({
         name: 'Pooja Verma',
         email: 'reception@royalpalace.com',
@@ -175,7 +152,6 @@ const seed = async () => {
         tenantId: tenant._id,
         phone: '+91 98765 43211',
       });
-      console.log('✅ Receptionist created: reception@royalpalace.com / Staff@123');
 
       // Kitchen Staff
       await User.create({
@@ -186,7 +162,6 @@ const seed = async () => {
         tenantId: tenant._id,
         phone: '+91 98765 43212',
       });
-      console.log('✅ Kitchen Staff created: kitchen@royalpalace.com / Staff@123');
 
       // Trial Subscription
       const proPlan = await SubscriptionPlan.findOne({ slug: 'pro' });
@@ -198,7 +173,7 @@ const seed = async () => {
           trialEndsAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
           endDate: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
         });
-        console.log('✅ Pro Trial subscription attached');
+        console.log(' Pro Trial subscription attached');
       }
 
       // Business Settings
@@ -208,14 +183,14 @@ const seed = async () => {
         taxName: 'GST (5%)',
         serviceChargeRate: 5,
         serviceChargeName: 'Service Charge (5%)',
-        enableOnlinePayment: true,
+        enableOnlinePayment: false,
         enableCashPayment: true,
         enablePayAtCounter: true,
         enableReviews: true,
         enableCoupons: true,
         notificationEmail: 'orders@royalpalace.com',
       });
-      console.log('✅ Business Settings configured');
+      console.log(' Business Settings configured');
 
       // Tables with actual QR code Data URLs
       const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
@@ -244,7 +219,7 @@ const seed = async () => {
         });
         createdTables.push(createdTable);
       }
-      console.log(`✅ ${createdTables.length} tables generated with QR data`);
+      console.log(` ${createdTables.length} tables generated with QR data`);
 
       // Menu Categories
       const catStarters = await MenuCategory.create({
@@ -278,7 +253,7 @@ const seed = async () => {
         sortOrder: 4,
         description: 'Traditional sweet delicacies',
       });
-      console.log('✅ 4 Menu Categories created');
+      console.log(' 4 Menu Categories created');
 
       // Menu Items
       const items = await MenuItem.insertMany([
@@ -371,7 +346,7 @@ const seed = async () => {
           preparationTime: 5,
         },
       ]);
-      console.log(`✅ ${items.length} Menu Items seeded with accurate pricing`);
+      console.log(` ${items.length} Menu Items seeded with accurate pricing`);
 
       // Demo Coupon
       await Coupon.create({
@@ -383,87 +358,17 @@ const seed = async () => {
         maxDiscount: 200,
         isActive: true,
       });
-      console.log('✅ Coupon ROYAL10 (10% off) created');
+      console.log(' Coupon ROYAL10 (10% off) created');
 
-      // Demo Customers & Orders for initial analytics
-      const customer = await Customer.create({
-        tenantId: tenant._id,
-        name: 'Arjun Kapoor',
-        phone: '9876543299',
-        email: 'arjun@example.com',
-        orderCount: 1,
-        totalSpent: 1050,
-      });
-
-      const demoOrder = await Order.create({
-        tenantId: tenant._id,
-        orderNumber: 'ORD-0001',
-        tableId: createdTables[0]._id,
-        customerName: 'Arjun Kapoor',
-        customerPhone: '9876543299',
-        items: [
-          {
-            menuItemId: items[0]._id,
-            name: items[0].name,
-            price: 290,
-            quantity: 2,
-            subtotal: 580,
-          },
-          {
-            menuItemId: items[2]._id,
-            name: items[2].name,
-            price: 280,
-            quantity: 1,
-            subtotal: 280,
-          },
-          {
-            menuItemId: items[5]._id,
-            name: items[5].name,
-            price: 140,
-            quantity: 1,
-            subtotal: 140,
-          },
-        ],
-        subtotal: 1000,
-        discountAmount: 100,
-        couponCode: 'ROYAL10',
-        taxRate: 5,
-        taxAmount: 45,
-        serviceChargeRate: 5,
-        serviceChargeAmount: 45,
-        grandTotal: 990,
-        status: 'served',
-        paymentStatus: 'paid',
-        paymentMethod: 'cash',
-      });
-
-      // Review
-      await Review.create({
-        tenantId: tenant._id,
-        orderId: demoOrder._id,
-        overallRating: 5,
-        foodRating: 5,
-        serviceRating: 5,
-        comment: 'Outstanding food and exceptional ambiance! The Dal Makhani was simply divine.',
-        customerName: 'Arjun Kapoor',
-      });
-      console.log('✅ Initial demo order and 5-star customer review seeded');
-    }
+    });
 
     console.log('\n======================================================');
-    console.log('🎉 SEEDING COMPLETED SUCCESSFULLY!');
+    console.log(' SEEDING COMPLETED SUCCESSFULLY!');
     console.log('======================================================');
-    console.log('🔑 Credentials to test:');
-    console.log('1. Super Admin: admin@platform.com     / SuperAdmin@123');
-    console.log('2. Owner:       owner@royalpalace.com  / Owner@123');
-    console.log('3. Receptionist:reception@royalpalace.com / Staff@123');
-    console.log('4. Kitchen:     kitchen@royalpalace.com   / Staff@123');
-    console.log('======================================================\n');
-
     await mongoose.connection.close();
     process.exit(0);
   } catch (err) {
-    console.error('❌ Seeding error:', err);
+    console.error(' Seeding error:', err);
     await mongoose.connection.close();
     process.exit(1);
   }

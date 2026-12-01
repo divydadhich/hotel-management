@@ -1,116 +1,29 @@
 const bcrypt = require('bcryptjs');
 const User = require('../models/User.model');
-const BusinessSettings = require('../models/BusinessSettings.model');
-const { ROLES } = require('../constants/roles');
+const Tenant = require('../models/Tenant.model');
+const sessions = require('./session.service');
+const { fail } = require('../utils/transaction');
+const { parse, Joi, id } = require('../validation/request');
 
-const generateTokenPair = (user) => {
-  const accessToken = user.generateAccessToken();
-  const refreshToken = user.generateRefreshToken();
-  return { accessToken, refreshToken };
-};
-
-const register = async ({ name, email, password, role, tenantId = null, phone }) => {
-  const existing = await User.findOne({ tenantId, email });
-  if (existing) throw Object.assign(new Error('Email already registered'), { statusCode: 409 });
-
-  const passwordHash = await bcrypt.hash(password, 12);
-  const user = await User.create({ name, email, passwordHash, role, tenantId, phone });
-
-  // Create default BusinessSettings if owner
-  if (role === ROLES.OWNER && tenantId) {
-    const existing = await BusinessSettings.findOne({ tenantId });
-    if (!existing) {
-      await BusinessSettings.create({ tenantId });
-    }
+async function register({ name, email, password, role, tenantId, phone }) {
+  if (typeof password !== 'string' || password.length < 8 || bcrypt.truncates(password)) {
+    fail(422, 'Use at least 8 characters and at most 72 UTF-8 bytes for the password');
   }
-
-  return user;
-};
-
-const login = async ({ email, password, tenantId = null }) => {
-  const input = (email || '').toLowerCase().trim();
-  if (!input) {
-    throw Object.assign(new Error('Email or username is required'), { statusCode: 400 });
-  }
-
-  const query = { email: input };
-  if (tenantId) {
-    query.tenantId = tenantId;
-  }
-
-  let user = await User.findOne(query);
-
-  // If not found by exact email, allow shorthand role or prefix (e.g. 'owner', 'admin', 'kitchen', 'reception')
-  if (!user) {
-    const roleMap = {
-      admin: ROLES.SUPER_ADMIN,
-      superadmin: ROLES.SUPER_ADMIN,
-      super_admin: ROLES.SUPER_ADMIN,
-      owner: ROLES.OWNER,
-      reception: ROLES.RECEPTIONIST,
-      receptionist: ROLES.RECEPTIONIST,
-      kitchen: ROLES.KITCHEN,
-    };
-    const targetRole = roleMap[input];
-    if (targetRole) {
-      const roleQuery = { role: targetRole };
-      if (tenantId) roleQuery.tenantId = tenantId;
-      user = await User.findOne(roleQuery);
-    }
-  }
-
-  // Also check email prefix if user typed just the username portion (e.g. 'owner' for 'owner@royalpalace.com')
-  if (!user && !input.includes('@')) {
-    const escapedInput = input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const prefixQuery = { email: { $regex: new RegExp(`^${escapedInput}@`, 'i') } };
-    if (tenantId) prefixQuery.tenantId = tenantId;
-    user = await User.findOne(prefixQuery);
-  }
-
-  if (!user) throw Object.assign(new Error('Invalid credentials'), { statusCode: 401 });
-  if (!user.isActive) throw Object.assign(new Error('Your account is deactivated'), { statusCode: 403 });
-
-  const isMatch = await user.comparePassword(password);
-  if (!isMatch) throw Object.assign(new Error('Invalid credentials'), { statusCode: 401 });
-
-  user.lastLogin = new Date();
-  const { accessToken, refreshToken } = generateTokenPair(user);
-  await user.addRefreshToken(refreshToken);
-
-  return { user, accessToken, refreshToken };
-};
-
-const refreshTokens = async (token) => {
-  const jwt = require('jsonwebtoken');
-  const decoded = jwt.verify(token, process.env.JWT_REFRESH_SECRET || 'hotel_saas_default_jwt_refresh_secret_32_characters');
-
-  const user = await User.findById(decoded.userId);
-  if (!user) throw Object.assign(new Error('User not found'), { statusCode: 401 });
-
-  // Check if token hash exists
-  let valid = false;
-  for (const rt of user.refreshTokens) {
-    const bcrypt = require('bcryptjs');
-    if (rt.expiresAt > new Date() && await bcrypt.compare(token, rt.tokenHash)) {
-      valid = true;
-      break;
-    }
-  }
-  if (!valid) throw Object.assign(new Error('Refresh token is invalid or expired'), { statusCode: 401 });
-
-  // Rotate tokens
-  await user.removeRefreshToken(token);
-  const { accessToken, refreshToken: newRefresh } = generateTokenPair(user);
-  await user.addRefreshToken(newRefresh);
-
-  return { user, accessToken, refreshToken: newRefresh };
-};
-
-const logout = async (userId, refreshToken) => {
-  const user = await User.findById(userId);
-  if (user && refreshToken) {
-    await user.removeRefreshToken(refreshToken);
-  }
-};
-
-module.exports = { register, login, refreshTokens, logout, generateTokenPair };
+  return User.create({ name, email, passwordHash: await bcrypt.hash(password, 12), role, tenantId, phone });
+}
+async function login(credentials) {
+  const args = parse(Joi.object({ email: Joi.string().trim().lowercase().email().required(),
+    password: Joi.string().max(256).required(), tenantId: id, propertySlug: Joi.string().trim().lowercase().max(100),
+  }), credentials);
+  const filter = { email: args.email, isActive: true };
+  if (args.propertySlug) {
+    const property = await Tenant.findOne({ slug: args.propertySlug }).select('_id').lean();
+    if (!property) fail(401, 'Invalid credentials');
+    filter.tenantId = property._id;
+  } else if (args.tenantId) filter.tenantId = args.tenantId;
+  const users = await User.find(filter).limit(2);
+  if (users.length > 1) fail(409, 'Enter your property slug to select an account');
+  if (!users.length || !await users[0].comparePassword(args.password)) fail(401, 'Invalid credentials');
+  return sessions.start(users[0]);
+}
+module.exports = { register, login, refreshTokens: sessions.rotate, logout: sessions.revoke };

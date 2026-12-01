@@ -1,3 +1,4 @@
+const { fail, transaction } = require('../utils/transaction');
 const crypto = require('crypto');
 const QRCode = require('qrcode');
 const Table = require('../models/Table.model');
@@ -65,7 +66,7 @@ const updateTable = asyncHandler(async (req, res) => {
   const table = await Table.findOneAndUpdate(
     { _id: req.params.id, tenantId: req.tenantId },
     { $set: updateData },
-    { new: true }
+    { new: true, runValidators: true }
   );
   if (!table) return ApiResponse.error(res, 'Table not found', 404);
   return ApiResponse.success(res, { table }, 'Table updated');
@@ -89,18 +90,24 @@ const regenerateQR = asyncHandler(async (req, res) => {
 });
 
 const resetTableSession = asyncHandler(async (req, res) => {
-  const table = await Table.findOne({ _id: req.params.id, tenantId: req.tenantId });
-  if (!table) return ApiResponse.error(res, 'Table not found', 404);
+  const table = await transaction(async () => {
+    const table = await Table.findOne({ _id: req.params.id, tenantId: req.tenantId });
+    if (!table) fail(404, 'Table not found');
 
-  // Close any active session
-  await TableSession.updateMany(
-    { tenantId: req.tenantId, tableId: table._id, isActive: true },
-    { $set: { isActive: false, closedAt: new Date() } }
-  );
+    const open = await require('../models/Order.model').exists({ tenantId: req.tenantId, tableId: table._id,
+      status: { $nin: ['completed', 'cancelled', 'rejected'] } });
+    if (open) fail(409, 'Close all open orders before resetting this table');
+    // Close any active session
+    await TableSession.updateMany(
+      { tenantId: req.tenantId, tableId: table._id, isActive: true },
+      { $set: { isActive: false, closedAt: new Date() } }
+    );
 
-  table.status = 'available';
-  await table.save();
+    table.status = 'available';
+    await table.save();
 
+    return table;
+  });
   return ApiResponse.success(res, { table }, 'Table reset to available');
 });
 

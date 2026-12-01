@@ -1,68 +1,52 @@
-const path = require('path');
-require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
+const path = require('node:path');
+require('dotenv').config({ path: path.resolve(__dirname, '../.env'), quiet: true });
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
-const mongoSanitize = require('express-mongo-sanitize');
-const morgan = require('morgan');
+const { readConfig } = require('./config/env');
 const { apiLimiter } = require('./middleware/rateLimiter.middleware');
 const { errorHandler, notFound } = require('./middleware/errorHandler.middleware');
+const { handleWebhook } = require('./controllers/payment.controller');
 const logger = require('./utils/logger');
-const v1Routes = require('./routes/v1/index');
-
+const config = readConfig();
 const app = express();
-
-// Security headers
-app.use(helmet({
-  crossOriginResourcePolicy: false,
-}));
-
-// CORS configuration
-app.use(cors({
-  origin: [
-    process.env.FRONTEND_URL || 'http://localhost:5173',
-    'http://localhost:5174',
-    'http://127.0.0.1:5173',
-    'http://localhost:3000',
-  ],
-  credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'x-razorpay-signature'],
-}));
-
-// Body parsing
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
-
-// Cookie parser
-app.use(cookieParser(process.env.COOKIE_SECRET || 'hotel_saas_cookie_secret_xyz'));
-
-// Sanitize MongoDB queries against NoSQL injection (Express 5 compatible)
+app.disable('x-powered-by');
+if (config.TRUSTED_PROXY) app.set('trust proxy', config.TRUSTED_PROXY.split(',').map(value => value.trim()));
+app.use(helmet());
+app.use(cors({ origin: config.frontendOrigin, credentials: true }));
+app.use(cookieParser());
 app.use((req, res, next) => {
-  if (req.body) mongoSanitize.sanitize(req.body);
-  if (req.params) mongoSanitize.sanitize(req.params);
-  if (req.query) mongoSanitize.sanitize(req.query);
+  const origin = req.get('origin');
+  if (origin && origin !== config.frontendOrigin && !['GET','HEAD','OPTIONS'].includes(req.method)) {
+    return res.status(403).json({ success: false, message: 'Origin not permitted' });
+  }
   next();
 });
-
-// HTTP logging
-if (process.env.NODE_ENV !== 'test') {
-  app.use(morgan('dev', {
-    stream: { write: (msg) => logger.info(msg.trim()) },
-  }));
-}
-
-// Rate limiting
+app.post('/api/v1/payments/webhook', express.raw({ type: 'application/json', limit: '256kb' }), handleWebhook);
 app.use('/api', apiLimiter);
-
-// API v1 routes
-app.use('/api/v1', v1Routes);
-
-// 404 handler
+app.use(express.json({ limit: '512kb' }));
+function containsUnsafeField(value) {
+  if (!value || typeof value !== 'object') return false;
+  return Object.entries(value).some(([key, child]) => key.startsWith('$') || key.includes('.') ||
+    ['__proto__','constructor','prototype'].includes(key) || containsUnsafeField(child));
+}
+app.use((req, res, next) => {
+  req.body ??= {};
+  if (containsUnsafeField(req.body) || containsUnsafeField(req.query)) {
+    return res.status(422).json({ success: false, message: 'Invalid request fields' });
+  }
+  // Mutations use JSON. Cross-site form and text submissions cannot use staff cookies.
+  if (['POST','PUT','PATCH','DELETE'].includes(req.method) && Number(req.get('content-length') || 0) > 0 && !req.is('application/json')) {
+    return res.status(415).json({ success: false, message: 'Use application/json' });
+  }
+  const started = Date.now();
+  res.on('finish', () => {
+    if (config.NODE_ENV !== 'test') logger.info(req.method + ' ' + (req.route?.path || 'api') + ' ' + res.statusCode + ' ' + (Date.now() - started) + 'ms');
+  });
+  next();
+});
+app.use('/api/v1', require('./routes/v1'));
 app.use(notFound);
-
-// Global centralized error handler
 app.use(errorHandler);
-
 module.exports = app;

@@ -1,5 +1,5 @@
 const Review = require('../models/Review.model');
-const Order = require('../models/Order.model');
+const Settings = require('../models/BusinessSettings.model');
 const ApiResponse = require('../utils/apiResponse');
 const asyncHandler = require('../middleware/asyncHandler');
 const { paginate } = require('../utils/pagination');
@@ -12,12 +12,12 @@ const submitReview = asyncHandler(async (req, res) => {
     return ApiResponse.error(res, 'Order ID and overall rating (1-5) are required', 400);
   }
 
-  const order = await Order.findById(orderId);
-  if (!order) return ApiResponse.error(res, 'Order not found', 404);
+  const order = await require('../services/guest.service').receipt(req.cookies, orderId);
+  if (await Settings.exists({ tenantId: order.tenantId, enableReviews: false })) return ApiResponse.error(res, 'Reviews are disabled', 403);
 
   // Validate eligible order status
-  if (!['served', 'completed'].includes(order.status)) {
-    return ApiResponse.error(res, 'Reviews can only be submitted for served or completed orders', 400);
+  if (order.paymentStatus !== 'paid' || !['served', 'completed'].includes(order.status)) {
+    return ApiResponse.error(res, 'Reviews are available after service and payment', 400);
   }
 
   // Prevent duplicate review for the same order
@@ -48,7 +48,7 @@ const getReviews = asyncHandler(async (req, res) => {
   const [result, stats] = await Promise.all([
     paginate(Review, query, { page, limit, sort: { createdAt: -1 } }),
     Review.aggregate([
-      { $match: { tenantId: req.tenantId } },
+      { $match: { tenantId: new (require('mongoose').Types.ObjectId)(req.tenantId) } },
       {
         $group: {
           _id: null,

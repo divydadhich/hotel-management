@@ -13,3 +13,9 @@ const authorize = (...roles) => {
 };
 
 module.exports = { authorize };
+
+const { can } = require('../constants/permissions');
+module.exports.permit = capability => (req, res, next) => {
+  if (!can(req.user, capability)) return ApiResponse.error(res, 'Permission required', 403);
+  next();
+};

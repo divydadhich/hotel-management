@@ -16,4 +16,6 @@ const tableSessionSchema = new mongoose.Schema(
 
 tableSessionSchema.index({ tenantId: 1, tableId: 1, isActive: 1 });
 
+tableSessionSchema.index({ tableId: 1, tenantId: 1 }, { unique: true, partialFilterExpression: { isActive: true } });
+
 module.exports = mongoose.model('TableSession', tableSessionSchema);

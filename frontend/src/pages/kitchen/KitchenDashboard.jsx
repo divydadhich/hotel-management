@@ -22,15 +22,14 @@ const formatElapsed = (createdAt) => {
 };
 
 const KitchenDashboard = () => {
-  const { onEvent } = useSocket();
+  const { onEvent, connected } = useSocket();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const loadKitchenOrders = async () => {
     setLoading(true);
     try {
-      const res = await tenantService.getOrders({ limit: 40 });
-      setOrders(res.data || []);
+      setOrders(await tenantService.getActiveOrders());
     } catch {
       toast.error('Failed to load kitchen queue');
     } finally {
@@ -41,10 +40,10 @@ const KitchenDashboard = () => {
   useEffect(() => {
     loadKitchenOrders();
     const interval = setInterval(() => {
-      setOrders((prev) => [...prev]);
+      loadKitchenOrders();
     }, 60000);
     return () => clearInterval(interval);
-  }, []);
+  }, [connected]);
 
   // Real-time socket updates for kitchen
   useEffect(() => {
@@ -131,7 +130,7 @@ const KitchenDashboard = () => {
               <div className="flex justify-between items-start text-xs font-semibold text-slate-900">
                 <span className="flex-1">
                   <span className="font-mono text-slate-600 mr-1.5">{it.quantity}×</span>
-                  <span>{it.name}</span>
+                  <span>{[it.name, it.variant?.name, ...(it.addons || []).map(x => x.name)].filter(Boolean).join(' · ')}</span>
                 </span>
                 {it.variant?.name && (
                   <span className="text-[10px] text-slate-400 uppercase ml-2">[{it.variant.name}]</span>

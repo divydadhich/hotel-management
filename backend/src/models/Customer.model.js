@@ -14,7 +14,7 @@ const customerSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-customerSchema.index({ tenantId: 1, phone: 1 }, { unique: true, sparse: true });
-customerSchema.index({ tenantId: 1, email: 1 }, { unique: true, sparse: true });
+customerSchema.index({ phone: 1, tenantId: 1 }, { unique: true, partialFilterExpression: { phone: { $type: 'string' } } });
+customerSchema.index({ email: 1, tenantId: 1 }, { unique: true, partialFilterExpression: { email: { $type: 'string' } } });
 
 module.exports = mongoose.model('Customer', customerSchema);

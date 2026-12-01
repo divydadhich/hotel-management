@@ -26,7 +26,8 @@ const Navbar = ({ onMenuClick }) => {
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   const handleLogout = async () => {
-    await dispatch(logoutUser());
+    const result = await dispatch(logoutUser());
+    if (logoutUser.rejected.match(result)) return toast.error(result.payload || 'Please retry sign out');
     toast.success('Signed out safely');
     navigate('/login');
   };
@@ -35,8 +36,8 @@ const Navbar = ({ onMenuClick }) => {
     {
       key: 'profile',
       icon: <Settings size={15} strokeWidth={2} />,
-      label: <span className="text-xs font-medium text-slate-700">Property Settings</span>,
-      onClick: () => navigate('/profile'),
+      label: <span className="text-xs font-medium text-slate-700">{user?.role === 'owner' ? 'Property settings' : 'My account'}</span>,
+      onClick: () => navigate(user?.role === 'owner' ? '/profile' : '/staff-account'),
     },
     { type: 'divider' },
     {

@@ -1,3 +1,4 @@
+import { useSelector } from 'react-redux';
 import { useEffect, useState } from 'react';
 import {
   Card,
@@ -28,7 +29,10 @@ import toast from 'react-hot-toast';
 const { Title, Text } = Typography;
 
 const ReceptionistDashboard = () => {
-  const { onEvent } = useSocket();
+  const { onEvent, connected } = useSocket();
+  const user = useSelector(state => state.auth.user);
+  const canCollect = ['receptionist','cashier'].includes(user.role) || user.permissions?.includes('cash.collect');
+  const canChange = ['receptionist','waiter'].includes(user.role) || user.permissions?.includes('orders.status');
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -36,8 +40,8 @@ const ReceptionistDashboard = () => {
   const loadLiveOrders = async () => {
     setLoading(true);
     try {
-      const res = await tenantService.getOrders({ limit: 50 });
-      setOrders(res.data || []);
+      const [active, recent] = await Promise.all([tenantService.getActiveOrders(), tenantService.getOrders({ limit: 50 })]);
+      setOrders(Array.from(new Map([...(recent.data || []), ...active].map(o => [o._id, o])).values()));
     } catch {
       toast.error('Failed to load incoming orders');
     } finally {
@@ -47,7 +51,9 @@ const ReceptionistDashboard = () => {
 
   useEffect(() => {
     loadLiveOrders();
-  }, []);
+    const timer = setInterval(loadLiveOrders, 60000);
+    return () => clearInterval(timer);
+  }, [connected]);
 
   // Real-time socket listener for incoming orders
   useEffect(() => {
@@ -107,8 +113,8 @@ const ReceptionistDashboard = () => {
       await tenantService.updateOrderStatus(orderId, { status });
       toast.success(`Order marked as ${status}`);
       setOrders((prev) => prev.map((o) => (o._id === orderId ? { ...o, status } : o)));
-    } catch {
-      toast.error('Failed to update status');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to update status');
     }
   };
 
@@ -186,7 +192,7 @@ const ReceptionistDashboard = () => {
       {/* Action buttons */}
       <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
         <div>
-          {order.paymentStatus !== 'paid' && (
+          {canCollect && order.paymentStatus === 'pending' && ['cash','pay_at_counter'].includes(order.paymentMethod) && !['cancelled','rejected'].includes(order.status) && (
             <Button
               size="small"
               onClick={() => handleCollectPayment(order._id)}
@@ -198,7 +204,7 @@ const ReceptionistDashboard = () => {
         </div>
 
         <Space size="small">
-          {order.status === 'pending' && (
+          {canChange && order.status === 'pending' && (
             <>
               <Button
                 size="small"
@@ -220,7 +226,7 @@ const ReceptionistDashboard = () => {
             </>
           )}
 
-          {order.status === 'accepted' && (
+          {canChange && order.status === 'accepted' && (
             <Button
               size="small"
               onClick={() => handleUpdateStatus(order._id, 'preparing')}
@@ -230,7 +236,7 @@ const ReceptionistDashboard = () => {
             </Button>
           )}
 
-          {order.status === 'ready' && (
+          {canChange && order.status === 'ready' && (
             <Button
               size="small"
               type="primary"
@@ -241,7 +247,7 @@ const ReceptionistDashboard = () => {
             </Button>
           )}
 
-          {order.status === 'served' && (
+          {canChange && order.status === 'served' && order.paymentStatus === 'paid' && (
             <Button
               size="small"
               onClick={() => handleUpdateStatus(order._id, 'completed')}

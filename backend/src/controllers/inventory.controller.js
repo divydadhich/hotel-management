@@ -1,3 +1,4 @@
+const { transaction, fail } = require('../utils/transaction');
 const mongoose = require('mongoose');
 const InventoryCategory = require('../models/InventoryCategory.model');
 const InventoryItem = require('../models/InventoryItem.model');
@@ -68,9 +69,10 @@ const getItems = asyncHandler(async (req, res) => {
   const query = { tenantId: req.tenantId, isActive: true };
 
   if (search) {
+    const literal = require('../validation/request').searchLiteral(search);
     query.$or = [
-      { name: { $regex: search, $options: 'i' } },
-      { sku: { $regex: search, $options: 'i' } },
+      { name: { $regex: literal, $options: 'i' } },
+      { sku: { $regex: literal, $options: 'i' } },
     ];
   }
   if (categoryId) query.categoryId = categoryId;
@@ -79,7 +81,7 @@ const getItems = asyncHandler(async (req, res) => {
   }
 
   const sort = {};
-  if (sortBy) {
+  if (['name','sku','currentStock','createdAt','minimumStock'].includes(sortBy)) {
     sort[sortBy] = sortOrder === 'asc' ? 1 : -1;
   } else {
     sort.name = 1;
@@ -91,12 +93,17 @@ const getItems = asyncHandler(async (req, res) => {
 
 const getItem = asyncHandler(async (req, res) => {
   const item = await InventoryItem.findOne({ _id: req.params.id, tenantId: req.tenantId })
-    .populate('categoryId', 'name')
-    .populate('supplierId', 'name phone')
+    .populate({ path: 'categoryId', select: 'name', match: { tenantId: req.tenantId } })
+    .populate({ path: 'supplierId', select: 'name phone', match: { tenantId: req.tenantId } })
     .lean();
   if (!item) return ApiResponse.error(res, 'Item not found', 404);
   return ApiResponse.success(res, item, 'Item fetched');
 });
+
+async function checkReferences(tenantId, input) {
+  if (input.categoryId && !await InventoryCategory.exists({ _id: input.categoryId, tenantId, isActive: true })) fail(422, 'Invalid stock category');
+  if (input.supplierId && !await Supplier.exists({ _id: input.supplierId, tenantId, isActive: true })) fail(422, 'Invalid supplier');
+}
 
 const createItem = asyncHandler(async (req, res) => {
   const {
@@ -108,40 +115,46 @@ const createItem = asyncHandler(async (req, res) => {
   if (!name?.trim()) return ApiResponse.error(res, 'Item name is required', 400);
   if (!unit) return ApiResponse.error(res, 'Unit is required', 400);
 
-  const item = await InventoryItem.create({
-    tenantId: req.tenantId,
-    name: name.trim(),
-    sku: sku?.trim() || undefined,
-    categoryId: categoryId || undefined,
-    unit,
-    currentStock: currentStock || 0,
-    minimumStock: minimumStock || 0,
-    maximumStock: maximumStock || undefined,
-    purchaseCost: purchaseCost || 0,
-    averageCost: purchaseCost || 0,
-    lastPurchaseCost: purchaseCost || 0,
-    supplierId: supplierId || undefined,
-    storageLocation: storageLocation?.trim(),
-    storageCondition,
-    expiryDate: expiryDate || undefined,
-    batchNumber: batchNumber?.trim(),
-    isPerishable: isPerishable || false,
-    notes: notes?.trim(),
-  });
-
-  // Record opening stock transaction if initial stock > 0
-  if (currentStock > 0) {
-    await inventoryService.recordStockTransaction({
+  if (!Number.isFinite(Number(currentStock ?? 0)) || Number(currentStock ?? 0) < 0) fail(422, 'Invalid opening stock');
+  const item = await transaction(async () => {
+    await checkReferences(req.tenantId, req.body);
+    const item = await InventoryItem.create({
       tenantId: req.tenantId,
-      inventoryItemId: item._id,
-      type: 'opening_stock',
-      quantity: currentStock,
-      unitCost: purchaseCost || 0,
-      referenceType: 'opening',
-      reason: 'Initial stock entry',
-      performedBy: req.user.userId,
+      name: name.trim(),
+      sku: sku?.trim() || undefined,
+      categoryId: categoryId || undefined,
+      unit,
+      currentStock: 0,
+      minimumStock: minimumStock || 0,
+      maximumStock: maximumStock || undefined,
+      purchaseCost: purchaseCost || 0,
+      averageCost: purchaseCost || 0,
+      lastPurchaseCost: purchaseCost || 0,
+      supplierId: supplierId || undefined,
+      storageLocation: storageLocation?.trim(),
+      storageCondition,
+      expiryDate: expiryDate || undefined,
+      batchNumber: batchNumber?.trim(),
+      isPerishable: isPerishable || false,
+      notes: notes?.trim(),
     });
-  }
+
+    // Record opening stock transaction if initial stock > 0
+    if (currentStock > 0) {
+      await inventoryService.postMovement({
+        tenantId: req.tenantId,
+        inventoryItemId: item._id,
+        type: 'opening_stock',
+        quantity: currentStock,
+        unitCost: purchaseCost || 0,
+        referenceType: 'opening',
+        reason: 'Initial stock entry',
+        performedBy: req.user.userId,
+      });
+    }
+
+    return InventoryItem.findOne({ _id: item._id, tenantId: req.tenantId });
+  });
 
   return ApiResponse.success(res, item, 'Inventory item created', 201);
 });
@@ -156,6 +169,8 @@ const updateItem = asyncHandler(async (req, res) => {
     'expiryDate', 'batchNumber', 'isPerishable', 'isActive', 'notes',
   ];
 
+  await checkReferences(req.tenantId, req.body);
+  if (req.body.unit && req.body.unit !== item.unit && item.currentStock !== 0) fail(409, 'Clear stock before changing units');
   for (const field of updatableFields) {
     if (req.body[field] !== undefined) {
       item[field] = req.body[field];
@@ -230,8 +245,8 @@ const getTransactions = asyncHandler(async (req, res) => {
   // Populate item names
   const StockTransactionModel = StockTransaction;
   const populatedData = await StockTransactionModel.populate(result.data, [
-    { path: 'inventoryItemId', select: 'name sku unit' },
-    { path: 'performedBy', select: 'name' },
+    { path: 'inventoryItemId', select: 'name sku unit', match: { tenantId: req.tenantId } },
+    { path: 'performedBy', select: 'name', match: { tenantId: req.tenantId } },
   ]);
 
   return ApiResponse.paginated(res, populatedData, result.pagination, 'Transactions fetched');
@@ -271,6 +286,7 @@ const getDashboardSummary = asyncHandler(async (req, res) => {
       {
         $lookup: {
           from: 'inventorycategories',
+          pipeline: [{ $match: { tenantId: tenantObjectId } }],
           localField: 'categoryId',
           foreignField: '_id',
           as: 'category',
@@ -289,8 +305,8 @@ const getDashboardSummary = asyncHandler(async (req, res) => {
     StockTransaction.find({ tenantId: tenantObjectId })
       .sort({ createdAt: -1 })
       .limit(10)
-      .populate('inventoryItemId', 'name unit')
-      .populate('performedBy', 'name')
+      .populate({ path: 'inventoryItemId', select: 'name unit', match: { tenantId: req.tenantId } })
+      .populate({ path: 'performedBy', select: 'name', match: { tenantId: req.tenantId } })
       .lean(),
     InventoryItem.find({
       tenantId: tenantObjectId,
@@ -326,8 +342,8 @@ const getLowStockAlerts = asyncHandler(async (req, res) => {
     isActive: true,
     $expr: { $lte: ['$currentStock', '$minimumStock'] },
   })
-    .populate('categoryId', 'name')
-    .populate('supplierId', 'name phone')
+    .populate({ path: 'categoryId', select: 'name', match: { tenantId: req.tenantId } })
+    .populate({ path: 'supplierId', select: 'name phone', match: { tenantId: req.tenantId } })
     .sort({ currentStock: 1 })
     .lean();
 

@@ -39,7 +39,8 @@ const errorHandler = (err, req, res, next) => {
     message = 'Token expired';
   }
 
-  logger.error(`${req.method} ${req.url} - ${statusCode}: ${err.stack || message}`);
+  logger.error(req.method + ' ' + (req.route?.path || 'api') + ' ' + statusCode + ' ' + err.name);
+  if (statusCode >= 500 && process.env.NODE_ENV === 'production') message = 'Service temporarily unavailable';
 
   res.status(statusCode).json({
     success: false,

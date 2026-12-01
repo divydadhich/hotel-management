@@ -29,8 +29,9 @@ const checkExpiredSubscriptions = async () => {
 const startSubscriptionExpiryJob = () => {
   const INTERVAL_MS = 6 * 60 * 60 * 1000; // Every 6 hours
   checkExpiredSubscriptions();
-  setInterval(checkExpiredSubscriptions, INTERVAL_MS);
+  const timer = setInterval(checkExpiredSubscriptions, INTERVAL_MS);
   logger.info('Subscription expiry background job initialized');
+  return timer;
 };
 
 module.exports = { startSubscriptionExpiryJob };

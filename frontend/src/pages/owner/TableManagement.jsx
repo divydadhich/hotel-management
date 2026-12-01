@@ -1,3 +1,4 @@
+import { useSelector } from 'react-redux';
 import { useEffect, useState } from 'react';
 import {
   Row,
@@ -36,6 +37,8 @@ const { Option } = Select;
 
 const TableManagement = () => {
   const navigate = useNavigate();
+  const staff = useSelector(state => state.auth.user);
+  const canEdit = staff?.role === 'owner' || staff?.permissions?.includes('tables.write');
   const [tables, setTables] = useState([]);
   const [loading, setLoading] = useState(true);
   const [tableModalOpen, setTableModalOpen] = useState(false);
@@ -67,8 +70,8 @@ const TableManagement = () => {
       setTableModalOpen(false);
       form.resetFields();
       loadTables();
-    } catch {
-      // validation error
+    } catch (err) {
+      if (!err.errorFields) toast.error(err.response?.data?.message || 'Could not create table');
     }
   };
 
@@ -114,44 +117,25 @@ const TableManagement = () => {
     toast.success(`Downloaded QR Code for Table ${table.number}`);
   };
 
-  const printQR = (table) => {
-    const printWindow = window.open('', '_blank');
-    printWindow.document.write(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <meta charset="utf-8">
-          <title>QR Standee - Table ${table.number}</title>
-          <style>
-            body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; text-align: center; padding: 40px 20px; margin: 0; background: #fff; }
-            .card { border: 1.5px solid #e2e8f0; border-radius: 20px; padding: 36px 28px; max-width: 320px; margin: 0 auto; box-shadow: 0 4px 16px rgba(0,0,0,0.04); }
-            h1 { font-size: 22px; font-weight: 800; margin: 0 0 6px 0; color: #0f172a; letter-spacing: -0.02em; }
-            p { font-size: 13px; color: #64748b; margin: 0 0 24px 0; line-height: 1.4; }
-            .qr-wrap { background: #fafafa; border: 1px solid #f1f5f9; border-radius: 16px; padding: 14px; display: inline-block; margin-bottom: 20px; }
-            img { width: 200px; height: 200px; display: block; border-radius: 8px; }
-            .table-badge { display: inline-block; background: #386b58; color: #ffffff; font-weight: 700; padding: 7px 22px; border-radius: 999px; font-size: 14px; letter-spacing: 0.02em; }
-            .hint { font-size: 11px; color: #94a3b8; margin-top: 22px; font-weight: 500; }
-          </style>
-        </head>
-        <body>
-          <div class="card">
-            <h1>Scan to View Menu</h1>
-            <p>Scan with your mobile camera to explore our menu and order directly</p>
-            <div class="qr-wrap">
-              <img src="${table.qrCodeUrl}" alt="Table ${table.number} QR" />
-            </div>
-            <div>
-              <span class="table-badge">Table ${table.number}</span>
-            </div>
-            <div class="hint">No app download required • Fast & Contactless</div>
-          </div>
-          <script>
-            window.onload = function() { window.print(); window.close(); }
-          </script>
-        </body>
-      </html>
-    `);
-    printWindow.document.close();
+  const printQR = table => {
+    if (!table.qrCodeUrl?.startsWith('data:image/png;base64,')) return toast.error('QR image unavailable');
+    const popup = window.open('', '_blank');
+    if (!popup) return toast.error('Allow pop-ups to print this table card');
+    popup.opener = null;
+    const doc = popup.document;
+    doc.title = 'Table ' + table.number;
+    doc.body.style.cssText = 'font:18px system-ui;text-align:center;margin:3rem auto;max-width:26rem';
+    const heading = doc.createElement('h1');
+    heading.textContent = table.label || 'Table ' + table.number;
+    const image = doc.createElement('img');
+    image.width = 280;
+    image.height = 280;
+    image.alt = 'Menu QR for table ' + table.number;
+    const instruction = doc.createElement('p');
+    instruction.textContent = 'Scan to view the menu and order at table ' + table.number;
+    image.onload = () => { popup.focus(); popup.print(); };
+    image.src = table.qrCodeUrl;
+    doc.body.replaceChildren(heading, image, instruction);
   };
 
   const statusStyles = {
@@ -183,6 +167,7 @@ const TableManagement = () => {
           </Button>
           <Button
             type="primary"
+            disabled={!canEdit}
             icon={<Plus size={14} strokeWidth={2} />}
             onClick={() => {
               form.resetFields();
@@ -388,7 +373,7 @@ const TableManagement = () => {
               </Button>
             </div>
 
-            <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+            <div hidden={!canEdit} style={canEdit ? undefined : { display: "none" }} className="flex items-center justify-between pt-2 border-t border-slate-100">
               <Popconfirm
                 title="Regenerate QR Code?"
                 description="The printed QR code will stop working immediately."

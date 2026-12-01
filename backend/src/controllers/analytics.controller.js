@@ -24,14 +24,11 @@ const getDashboardSummary = asyncHandler(async (req, res) => {
   startOf30DaysAgo.setDate(startOf30DaysAgo.getDate() - 30);
   startOf30DaysAgo.setHours(0, 0, 0, 0);
 
-  // Valid revenue filter: paid orders, or completed/served orders that aren't cancelled/rejected
+  // Collected revenue, grouped by the original order date.
   const revenueFilter = {
     tenantId: tenantObjectId,
     status: { $nin: ['cancelled', 'rejected'] },
-    $or: [
-      { paymentStatus: 'paid' },
-      { paymentMethod: { $in: ['cash', 'pay_at_counter'] }, status: { $in: ['served', 'completed'] } },
-    ],
+    paymentStatus: 'paid',
   };
 
   const [
@@ -171,10 +168,7 @@ const getRevenueAnalytics = asyncHandler(async (req, res) => {
     tenantId: tenantObjectId,
     status: { $nin: ['cancelled', 'rejected'] },
     createdAt: { $gte: startDate },
-    $or: [
-      { paymentStatus: 'paid' },
-      { paymentMethod: { $in: ['cash', 'pay_at_counter'] }, status: { $in: ['served', 'completed'] } },
-    ],
+    paymentStatus: 'paid',
   };
 
   const graph = await Order.aggregate([

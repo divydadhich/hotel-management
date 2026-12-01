@@ -14,6 +14,17 @@ router.use('/coupons', require('./coupon.routes'));
 router.use('/analytics', require('./analytics.routes'));
 router.use('/public', require('./public.routes'));
 
+router.use('/inventory', require('./inventory.routes'));
+router.use('/recipes', require('./recipe.routes'));
+router.get('/openapi.json', (req, res) => res.json(require('../../../docs/openapi.json')));
+router.get('/ready', async (req, res) => {
+  const db = require('mongoose').connection;
+  try {
+    if (db.readyState !== 1) throw new Error();
+    await db.db.command({ ping: 1 }, { timeoutMS: 2000 });
+    res.json({ success: true, message: 'Ready' });
+  } catch { res.status(503).json({ success: false, message: 'Database unavailable' }); }
+});
 router.get('/health', (req, res) => {
   res.json({
     success: true,

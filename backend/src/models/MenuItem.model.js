@@ -2,13 +2,13 @@ const mongoose = require('mongoose');
 
 const addonSchema = new mongoose.Schema({
   name: { type: String, required: true },
-  price: { type: Number, required: true, default: 0 },
+  price: { type: Number, required: true, min: 0, default: 0 },
   isRequired: { type: Boolean, default: false },
 }, { _id: true });
 
 const variantSchema = new mongoose.Schema({
   name: { type: String, required: true },
-  price: { type: Number, required: true },
+  price: { type: Number, required: true, min: 0 },
 }, { _id: true });
 
 const menuItemSchema = new mongoose.Schema(

@@ -40,4 +40,24 @@ const getTenantProfile = asyncHandler(async (req, res) => {
   return ApiResponse.success(res, { tenant }, 'Profile fetched');
 });
 
-module.exports = { createTenant, listTenants, updateTenant, toggleStatus, getTenantProfile };
+const settingsModel = require('../models/BusinessSettings.model');
+const { parse, Joi } = require('../validation/request');
+const settingsFields = 'taxRate taxName serviceChargeRate serviceChargeName enableOnlinePayment enableCashPayment enablePayAtCounter enableReviews enableCoupons';
+const getSettings = asyncHandler(async (req, res) => {
+  const settings = await settingsModel.findOne({ tenantId: req.tenantId }).select(settingsFields).lean();
+  if (!settings) return ApiResponse.error(res, 'Settings not found', 404);
+  return ApiResponse.success(res, { settings });
+});
+const updateSettings = asyncHandler(async (req, res) => {
+  const rate = Joi.number().min(0).max(100);
+  const label = Joi.string().trim().min(1).max(60);
+  const flag = Joi.boolean().strict();
+  const changes = parse(Joi.object({ taxRate: rate, serviceChargeRate: rate, taxName: label, serviceChargeName: label,
+    enableOnlinePayment: flag, enableCashPayment: flag, enablePayAtCounter: flag, enableReviews: flag, enableCoupons: flag
+  }).min(1).required(), req.body);
+  const settings = await settingsModel.findOneAndUpdate({ tenantId: req.tenantId }, { $set: changes },
+    { new: true, runValidators: true }).select(settingsFields);
+  if (!settings) return ApiResponse.error(res, 'Settings not found', 404);
+  return ApiResponse.success(res, { settings });
+});
+module.exports = { getSettings, updateSettings, createTenant, listTenants, updateTenant, toggleStatus, getTenantProfile };

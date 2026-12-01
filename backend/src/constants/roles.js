@@ -3,6 +3,12 @@ const ROLES = {
   OWNER: 'owner',
   RECEPTIONIST: 'receptionist',
   KITCHEN: 'kitchen',
+  MANAGER: 'manager',
+  CHEF: 'chef',
+  WAITER: 'waiter',
+  CASHIER: 'cashier',
+  ACCOUNTANT: 'accountant',
+  HOUSEKEEPING: 'housekeeping',
   CUSTOMER: 'customer',
 };
 

@@ -178,6 +178,19 @@ const tenantService = {
   },
 
   // Order Management
+  getActiveOrders: async () => {
+    const orders = new Map();
+    let page = 1;
+    let more;
+    do {
+      const { data } = await api.get('/orders', { params: { active: true, page, limit: 100 } });
+      data.data.forEach(order => orders.set(order._id, order));
+      more = data.pagination.hasNext;
+      page++;
+    } while (more);
+    return Array.from(orders.values());
+  },
+
   getOrders: async (params = {}) => {
     const { data } = await api.get('/orders', { params });
     return data;

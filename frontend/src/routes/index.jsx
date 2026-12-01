@@ -46,6 +46,11 @@ const AuthRedirect = ({ children }) => {
   return children;
 };
 
+function StaffAccount() {
+  const user = useSelector(state => state.auth.user);
+  return <section aria-label="Staff account"><h1>{user.name}</h1><p>{user.email}</p><p>Role: {user.role}</p></section>;
+}
+
 const AppRoutes = () => (
   <Routes>
     {/* Public Customer QR Landing Routes */}
@@ -75,6 +80,7 @@ const AppRoutes = () => (
         </ProtectedRoute>
       }
     >
+      <Route path="/staff-account" element={<StaffAccount />} />
       {/* Super Admin */}
       <Route
         path="/super/dashboard"
@@ -113,7 +119,7 @@ const AppRoutes = () => (
       <Route
         path="/dashboard"
         element={
-          <ProtectedRoute allowedRoles={[ROLES.OWNER]}>
+          <ProtectedRoute allowedRoles={[ROLES.OWNER, "accountant"]}>
             <OwnerDashboard />
           </ProtectedRoute>
         }
@@ -137,7 +143,7 @@ const AppRoutes = () => (
       <Route
         path="/orders"
         element={
-          <ProtectedRoute allowedRoles={[ROLES.OWNER]}>
+          <ProtectedRoute allowedRoles={[ROLES.OWNER, "manager"]}>
             <OrderManagement />
           </ProtectedRoute>
         }
@@ -179,7 +185,7 @@ const AppRoutes = () => (
       <Route
         path="/receptionist"
         element={
-          <ProtectedRoute allowedRoles={[ROLES.RECEPTIONIST]}>
+          <ProtectedRoute allowedRoles={[ROLES.RECEPTIONIST, "cashier", "waiter"]}>
             <ReceptionistDashboard />
           </ProtectedRoute>
         }
@@ -189,7 +195,7 @@ const AppRoutes = () => (
       <Route
         path="/kitchen"
         element={
-          <ProtectedRoute allowedRoles={[ROLES.KITCHEN]}>
+          <ProtectedRoute allowedRoles={[ROLES.KITCHEN, "chef"]}>
             <KitchenDashboard />
           </ProtectedRoute>
         }

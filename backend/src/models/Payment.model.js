@@ -23,4 +23,7 @@ const paymentSchema = new mongoose.Schema(
 paymentSchema.index({ tenantId: 1, orderId: 1 });
 paymentSchema.index({ gatewayPaymentId: 1 }, { sparse: true });
 
+paymentSchema.index({ gatewayOrderId: 1, gateway: 1 }, { unique: true, partialFilterExpression: { gatewayOrderId: { $type: 'string' } } });
+paymentSchema.index({ gatewayPaymentId: 1, gateway: 1 }, { unique: true, partialFilterExpression: { gatewayPaymentId: { $type: 'string' } } });
+
 module.exports = mongoose.model('Payment', paymentSchema);

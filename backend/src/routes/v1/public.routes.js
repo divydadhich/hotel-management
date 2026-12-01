@@ -12,13 +12,13 @@ const { orderLimiter } = require('../../middleware/rateLimiter.middleware');
 
 // GET /public/menu/:slug — public restaurant menu
 router.get('/menu/:slug', asyncHandler(async (req, res) => {
-  const tenant = await Tenant.findOne({ slug: req.params.slug, isActive: true }).lean();
+  const tenant = await Tenant.findOne({ slug: req.params.slug, isActive: true, isSuspended: false }).lean();
   if (!tenant) return ApiResponse.error(res, 'Restaurant not found', 404);
   if (tenant.isSuspended) return ApiResponse.error(res, 'This restaurant is currently unavailable', 403);
 
   const [categories, settings] = await Promise.all([
     MenuCategory.find({ tenantId: tenant._id, isActive: true }).sort({ sortOrder: 1 }).lean(),
-    BusinessSettings.findOne({ tenantId: tenant._id }).lean(),
+    BusinessSettings.findOne({ tenantId: tenant._id }).select('+razorpayKeySecret').lean(),
   ]);
 
   const categoryIds = categories.map(c => c._id);
@@ -57,7 +57,7 @@ router.get('/menu/:slug', asyncHandler(async (req, res) => {
     },
     menu,
     settings: {
-      enableOnlinePayment: settings?.enableOnlinePayment,
+      enableOnlinePayment: require('../../services/payment.service').onlineEnabled(settings, tenant.currency),
       enableCashPayment: settings?.enableCashPayment,
       enablePayAtCounter: settings?.enablePayAtCounter,
       taxRate: settings?.taxRate || 0,
@@ -72,7 +72,7 @@ router.get('/menu/:slug', asyncHandler(async (req, res) => {
 
 // GET /public/menu/:slug/table/:token — verify table QR token
 router.get('/menu/:slug/table/:token', asyncHandler(async (req, res) => {
-  const tenant = await Tenant.findOne({ slug: req.params.slug, isActive: true }).lean();
+  const tenant = await Tenant.findOne({ slug: req.params.slug, isActive: true, isSuspended: false }).lean();
   if (!tenant) return ApiResponse.error(res, 'Restaurant not found', 404);
 
   const table = await Table.findOne({
@@ -82,6 +82,7 @@ router.get('/menu/:slug/table/:token', asyncHandler(async (req, res) => {
   }).lean();
   if (!table) return ApiResponse.error(res, 'Invalid or expired table QR code', 404);
 
+  require('../../services/guest.service').grant(req, res, table);
   return ApiResponse.success(res, {
     tenantId: tenant._id,
     table: {

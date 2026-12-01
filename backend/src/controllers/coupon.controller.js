@@ -58,11 +58,12 @@ const validateCoupon = asyncHandler(async (req, res) => {
 
   if (!coupon) return ApiResponse.error(res, 'Invalid coupon code', 404);
 
+  if (coupon.validFrom && coupon.validFrom > new Date()) return ApiResponse.error(res, 'Coupon is not yet active', 400);
   if (coupon.validUntil && new Date(coupon.validUntil) < new Date()) {
     return ApiResponse.error(res, 'Coupon has expired', 400);
   }
 
-  if (coupon.usageLimit && coupon.usedCount >= coupon.usageLimit) {
+  if (coupon.usageLimit != null && coupon.usedCount >= coupon.usageLimit) {
     return ApiResponse.error(res, 'Coupon usage limit reached', 400);
   }
 
@@ -74,7 +75,7 @@ const validateCoupon = asyncHandler(async (req, res) => {
   let discount = 0;
   if (coupon.discountType === 'percentage') {
     discount = (subtotal * coupon.discountValue) / 100;
-    if (coupon.maxDiscount && discount > coupon.maxDiscount) {
+    if (coupon.maxDiscount != null && discount > coupon.maxDiscount) {
       discount = coupon.maxDiscount;
     }
   } else {
@@ -85,7 +86,7 @@ const validateCoupon = asyncHandler(async (req, res) => {
     code: coupon.code,
     discountType: coupon.discountType,
     discountValue: coupon.discountValue,
-    discountAmount: Math.round(discount),
+    discountAmount: Math.round(Math.min(subtotal, discount, coupon.maxDiscount ?? Infinity) * 100) / 100,
   }, 'Coupon applied successfully');
 });
 

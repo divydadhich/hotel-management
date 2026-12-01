@@ -2,11 +2,10 @@ const express = require('express');
 const router = express.Router();
 const { authenticate } = require('../../middleware/auth.middleware');
 const { resolveTenant } = require('../../middleware/tenantIsolation.middleware');
-const { authorize } = require('../../middleware/rbac.middleware');
-const { ROLES } = require('../../constants/roles');
+const { permit } = require('../../middleware/rbac.middleware');
 const ctrl = require('../../controllers/recipe.controller');
 
-router.use(authenticate, resolveTenant, authorize(ROLES.OWNER));
+router.use(authenticate, resolveTenant, permit('stock.manage'));
 
 router.get('/', ctrl.getRecipes);
 router.get('/food-cost', ctrl.getFoodCostAnalysis);

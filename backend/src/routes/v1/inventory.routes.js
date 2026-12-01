@@ -2,12 +2,11 @@ const express = require('express');
 const router = express.Router();
 const { authenticate } = require('../../middleware/auth.middleware');
 const { resolveTenant } = require('../../middleware/tenantIsolation.middleware');
-const { authorize } = require('../../middleware/rbac.middleware');
-const { ROLES } = require('../../constants/roles');
+const { permit } = require('../../middleware/rbac.middleware');
 const ctrl = require('../../controllers/inventory.controller');
 
 // All routes require authentication + tenant context + owner role
-router.use(authenticate, resolveTenant, authorize(ROLES.OWNER));
+router.use(authenticate, resolveTenant, permit('stock.manage'));
 
 // Dashboard
 router.get('/dashboard', ctrl.getDashboardSummary);

@@ -45,7 +45,10 @@ const getMenuItems = (role) => {
       { key: '/kitchen', icon: <ChefHat size={18} strokeWidth={2} />, label: 'Kitchen Display (KDS)' },
     ],
   };
-  return menus[role] || [];
+  if (role === 'chef') return menus[ROLES.KITCHEN];
+  const home = { cashier: ['/receptionist', 'Cash desk'], waiter: ['/receptionist', 'Table service'],
+    manager: ['/orders', 'Orders'], accountant: ['/dashboard', 'Revenue'], housekeeping: ['/staff-account', 'My account'] }[role];
+  return home ? [{ key: home[0], label: home[1], icon: <LayoutDashboard size={18} /> }] : menus[role] || [];
 };
 
 const Sidebar = ({ collapsed, mobileOpen, onClose }) => {

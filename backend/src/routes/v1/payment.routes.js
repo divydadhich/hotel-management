@@ -8,7 +8,4 @@ router.post('/create-order', paymentController.createPaymentOrder);
 // Verify signature (called after Razorpay checkout returns)
 router.post('/verify', paymentController.verifyPayment);
 
-// Webhook endpoint
-router.post('/webhook', express.raw({ type: 'application/json' }), paymentController.handleWebhook);
-
 module.exports = router;

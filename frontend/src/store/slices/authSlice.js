@@ -19,7 +19,7 @@ export const logoutUser = createAsyncThunk(
     try {
       await authService.logout();
     } catch (error) {
-      // Still clear local state
+      if (error.response?.status !== 401) return rejectWithValue("Sign out failed. Please retry.");
     }
   }
 );
@@ -36,15 +36,17 @@ export const fetchCurrentUser = createAsyncThunk(
   }
 );
 
-const savedUser = localStorage.getItem('user');
-const savedToken = localStorage.getItem('accessToken');
+export const restoreStaffSession = Boolean(localStorage.getItem('staffSession') || localStorage.getItem('accessToken'));
+localStorage.removeItem('user');
+localStorage.removeItem('accessToken');
 
 const authSlice = createSlice({
   name: 'auth',
   initialState: {
-    user: savedUser ? JSON.parse(savedUser) : null,
-    accessToken: savedToken || null,
-    isAuthenticated: Boolean(savedToken && savedUser),
+    user: null,
+    accessToken: null,
+    isAuthenticated: false,
+    isRestoring: restoreStaffSession,
     isLoading: false,
     error: null,
   },
@@ -52,11 +54,10 @@ const authSlice = createSlice({
     setCredentials: (state, action) => {
       if (action.payload.user) {
         state.user = action.payload.user;
-        localStorage.setItem('user', JSON.stringify(action.payload.user));
+        localStorage.setItem('staffSession', '1');
       }
       if (action.payload.accessToken) {
         state.accessToken = action.payload.accessToken;
-        localStorage.setItem('accessToken', action.payload.accessToken);
       }
       state.isAuthenticated = true;
       state.error = null;
@@ -66,8 +67,7 @@ const authSlice = createSlice({
       state.accessToken = null;
       state.isAuthenticated = false;
       state.error = null;
-      localStorage.removeItem('user');
-      localStorage.removeItem('accessToken');
+      localStorage.removeItem('staffSession');
     },
     setError: (state, action) => {
       state.error = action.payload;
@@ -85,8 +85,7 @@ const authSlice = createSlice({
         state.accessToken = action.payload.accessToken;
         state.isAuthenticated = true;
         state.error = null;
-        localStorage.setItem('user', JSON.stringify(action.payload.user));
-        localStorage.setItem('accessToken', action.payload.accessToken);
+        localStorage.setItem('staffSession', '1');
       })
       .addCase(loginUser.rejected, (state, action) => {
         state.isLoading = false;
@@ -97,20 +96,20 @@ const authSlice = createSlice({
         state.accessToken = null;
         state.isAuthenticated = false;
         state.error = null;
-        localStorage.removeItem('user');
-        localStorage.removeItem('accessToken');
+        localStorage.removeItem('staffSession');
       })
       .addCase(fetchCurrentUser.fulfilled, (state, action) => {
         state.user = action.payload.user;
+        state.isRestoring = false;
         state.isAuthenticated = true;
-        localStorage.setItem('user', JSON.stringify(action.payload.user));
+        localStorage.setItem('staffSession', '1');
       })
       .addCase(fetchCurrentUser.rejected, (state) => {
+        state.isRestoring = false;
         state.user = null;
         state.accessToken = null;
         state.isAuthenticated = false;
-        localStorage.removeItem('user');
-        localStorage.removeItem('accessToken');
+        localStorage.removeItem('staffSession');
       });
   },
 });

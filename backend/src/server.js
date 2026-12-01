@@ -1,54 +1,41 @@
-const path = require('path');
-require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
-const http = require('http');
+const path = require('node:path');
+require('dotenv').config({ path: path.resolve(__dirname, '../.env'), quiet: true });
+const http = require('node:http');
+const mongoose = require('mongoose');
 const app = require('./app');
-const { connectDB } = require('./config/db');
-const { initSocket } = require('./sockets/index');
+const { readConfig } = require('./config/env');
+const { initSocket } = require('./sockets');
 const { startSubscriptionExpiryJob } = require('./jobs/subscriptionExpiry.job');
+const { startOrderEvents } = require('./jobs/orderEvents.job');
 const logger = require('./utils/logger');
 
-const PORT = process.env.PORT || 5000;
-
-const startServer = async () => {
-  try {
-    await connectDB();
-
-    const httpServer = http.createServer(app);
-    initSocket(httpServer);
-
-    httpServer.listen(PORT, () => {
-      logger.info(`=======================================================`);
-      logger.info(`🚀 Multi-Tenant Hotel & Restaurant SaaS Backend Started`);
-      logger.info(`📡 Port: ${PORT} [${process.env.NODE_ENV || 'development'}]`);
-      logger.info(`🌐 API Endpoint: http://localhost:${PORT}/api/v1`);
-      logger.info(`💓 Healthcheck:  http://localhost:${PORT}/api/v1/health`);
-      logger.info(`=======================================================`);
-    });
-
-    startSubscriptionExpiryJob();
-
-    // Graceful shutdown handling
-    process.on('SIGTERM', () => {
-      logger.info('SIGTERM received. Shutting down gracefully...');
-      httpServer.close(() => {
-        logger.info('HTTP server closed.');
-        process.exit(0);
-      });
-    });
-  } catch (err) {
-    logger.error(`Failed to start server: ${err.message}`);
-    process.exit(1);
+async function start() {
+  const config = readConfig();
+  // Explicit index migration is required before accepting traffic.
+  await mongoose.connect(config.MONGODB_URI, { autoIndex: false, serverSelectionTimeoutMS: 10000 });
+  const hello = await mongoose.connection.db.admin().command({ hello: 1 });
+  if (!hello.setName && hello.msg !== 'isdbgrid') throw new Error('MongoDB transactions require a replica set or sharded cluster');
+  await require('./scripts/indexes').check();
+  const server = http.createServer(app);
+  const io = initSocket(server);
+  server.listen(config.PORT, () => logger.info('Hotel API listening on port ' + config.PORT));
+  const stopEvents = startOrderEvents();
+  const expiryTimer = startSubscriptionExpiryJob();
+  let stopping = false;
+  async function stop() {
+    if (stopping) return;
+    stopping = true;
+    stopEvents();
+    clearInterval(expiryTimer);
+    io.close();
+    server.close(async () => { await mongoose.disconnect(); process.exit(0); });
+    setTimeout(() => process.exit(1), 10000).unref();
   }
-};
-
-process.on('uncaughtException', (err) => {
-  logger.error(`Uncaught Exception: ${err.message}`, err);
+  process.on('SIGTERM', stop);
+  process.on('SIGINT', stop);
+}
+start().catch(async err => {
+  logger.error('Startup failed: ' + err.message);
+  await mongoose.disconnect();
   process.exit(1);
 });
-
-process.on('unhandledRejection', (reason) => {
-  logger.error(`Unhandled Rejection: ${reason}`);
-  process.exit(1);
-});
-
-startServer();

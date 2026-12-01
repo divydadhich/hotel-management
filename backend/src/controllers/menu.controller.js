@@ -1,3 +1,5 @@
+const { fields } = require('../validation/request');
+const { fail } = require('../utils/transaction');
 const MenuCategory = require('../models/MenuCategory.model');
 const MenuItem = require('../models/MenuItem.model');
 const ApiResponse = require('../utils/apiResponse');
@@ -26,10 +28,11 @@ const createCategory = asyncHandler(async (req, res) => {
 });
 
 const updateCategory = asyncHandler(async (req, res) => {
+  fields(req.body, ['name','description','image','sortOrder','isActive']);
   const category = await MenuCategory.findOneAndUpdate(
     { _id: req.params.id, tenantId: req.tenantId },
     { $set: req.body },
-    { new: true }
+    { new: true, runValidators: true }
   );
   if (!category) return ApiResponse.error(res, 'Category not found', 404);
   return ApiResponse.success(res, { category }, 'Category updated');
@@ -53,13 +56,14 @@ const getMenuItems = asyncHandler(async (req, res) => {
   if (categoryId) filter.categoryId = categoryId;
   if (isAvailable !== undefined) filter.isAvailable = isAvailable === 'true';
   if (search) {
+    const literal = require('../validation/request').searchLiteral(search);
     filter.$or = [
-      { name: { $regex: search, $options: 'i' } },
-      { description: { $regex: search, $options: 'i' } },
+      { name: { $regex: literal, $options: 'i' } },
+      { description: { $regex: literal, $options: 'i' } },
     ];
   }
 
-  const items = await MenuItem.find(filter).populate('categoryId', 'name').sort({ sortOrder: 1, createdAt: -1 }).lean();
+  const items = await MenuItem.find(filter).populate({ path: 'categoryId', select: 'name', match: { tenantId: req.tenantId } }).sort({ sortOrder: 1, createdAt: -1 }).lean();
   return ApiResponse.success(res, { items }, 'Menu items fetched');
 });
 
@@ -74,6 +78,7 @@ const createMenuItem = asyncHandler(async (req, res) => {
     return ApiResponse.error(res, 'Name, category, and price are required', 400);
   }
 
+  if (!await MenuCategory.exists({ _id: categoryId, tenantId: req.tenantId })) fail(422, 'Invalid menu category');
   const item = await MenuItem.create({
     tenantId: req.tenantId,
     name,
@@ -97,6 +102,8 @@ const createMenuItem = asyncHandler(async (req, res) => {
 });
 
 const updateMenuItem = asyncHandler(async (req, res) => {
+  fields(req.body, ['name','categoryId','description','image','price','discountedPrice','isVeg','isAvailable','preparationTime','isBestseller','isFeatured','addons','variants','tags','spiceLevel','sortOrder','calories','stockCount']);
+  if (req.body.categoryId && !await MenuCategory.exists({ _id: req.body.categoryId, tenantId: req.tenantId })) fail(422, 'Invalid menu category');
   const item = await MenuItem.findOneAndUpdate(
     { _id: req.params.id, tenantId: req.tenantId },
     { $set: req.body },

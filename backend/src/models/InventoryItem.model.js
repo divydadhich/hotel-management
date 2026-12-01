@@ -35,7 +35,7 @@ const inventoryItemSchema = new mongoose.Schema(
 );
 
 inventoryItemSchema.index({ tenantId: 1, name: 1 }, { unique: true });
-inventoryItemSchema.index({ tenantId: 1, sku: 1 }, { unique: true, sparse: true });
+inventoryItemSchema.index({ sku: 1, tenantId: 1 }, { unique: true, partialFilterExpression: { sku: { $type: 'string' } } });
 inventoryItemSchema.index({ tenantId: 1, categoryId: 1 });
 inventoryItemSchema.index({ tenantId: 1, currentStock: 1 });
 
