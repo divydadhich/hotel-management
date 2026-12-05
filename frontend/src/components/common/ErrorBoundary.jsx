@@ -18,7 +18,11 @@ class ErrorBoundary extends Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center p-6 bg-slate-50">
+        <div
+          className="min-h-screen flex items-center justify-center p-6"
+          style={{ background: 'var(--page)', color: 'var(--ink)' }}
+          role="alert"
+        >
           <Result
             status="500"
             title="Application Error"
@@ -28,7 +32,6 @@ class ErrorBoundary extends Component {
                 key="reload"
                 type="primary"
                 onClick={() => window.location.reload()}
-                style={{ backgroundColor: '#386b58', borderColor: '#386b58' }}
               >
                 Reload Window
               </Button>,

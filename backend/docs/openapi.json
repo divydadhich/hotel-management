@@ -42,6 +42,62 @@
         }
       }
     },
+    "/shifts/mine": {
+      "get": {
+        "tags": ["shifts"],
+        "summary": "Get the authenticated cashier's open shift and live totals",
+        "security": [{ "StaffCookie": [] }, { "Bearer": [] }],
+        "responses": {
+          "2XX": { "description": "Successful response" },
+          "default": {
+            "description": "Request failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/shifts/open": {
+      "post": {
+        "tags": ["shifts"],
+        "summary": "Open a cashier shift with opening cash (one open shift per cashier)",
+        "security": [{ "StaffCookie": [] }, { "Bearer": [] }],
+        "responses": {
+          "2XX": { "description": "Successful response" },
+          "default": {
+            "description": "Request failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/shifts/close": {
+      "post": {
+        "tags": ["shifts"],
+        "summary": "Close shift with counted cash; freezes expected cash, variance, and outstanding snapshot",
+        "security": [{ "StaffCookie": [] }, { "Bearer": [] }],
+        "responses": {
+          "2XX": { "description": "Successful response" },
+          "default": {
+            "description": "Request failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/shifts": {
+      "get": {
+        "tags": ["shifts"],
+        "summary": "Owner/manager shift list filtered by business date and cashier",
+        "security": [{ "StaffCookie": [] }, { "Bearer": [] }],
+        "responses": {
+          "2XX": { "description": "Successful response" },
+          "default": {
+            "description": "Request failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/analytics/summary": {
       "get": {
         "tags": [
@@ -936,6 +992,46 @@
         ]
       }
     },
+    "/inventory/purchases": {
+      "get": {
+        "tags": ["inventory"],
+        "summary": "List supplier purchase receipts",
+        "security": [{ "StaffCookie": [] }, { "Bearer": [] }],
+        "responses": {
+          "2XX": { "description": "Successful response" },
+          "default": {
+            "description": "Request failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      },
+      "post": {
+        "tags": ["inventory"],
+        "summary": "Record a multi-line supplier purchase with weighted-average cost update",
+        "security": [{ "StaffCookie": [] }, { "Bearer": [] }],
+        "responses": {
+          "2XX": { "description": "Successful response" },
+          "default": {
+            "description": "Request failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/inventory/wastage": {
+      "post": {
+        "tags": ["inventory"],
+        "summary": "Record ingredient wastage (separate from order sale deductions)",
+        "security": [{ "StaffCookie": [] }, { "Bearer": [] }],
+        "responses": {
+          "2XX": { "description": "Successful response" },
+          "default": {
+            "description": "Request failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/inventory/transactions": {
       "get": {
         "tags": [
@@ -1382,7 +1478,7 @@
         "tags": [
           "orders"
         ],
-        "summary": "Staff place order",
+        "summary": "Staff place dine-in or takeaway counter order (fulfillment=takeaway issues pickupToken, no table/session)",
         "security": [
           {
             "StaffCookie": []
@@ -2924,6 +3020,146 @@
             }
           }
         ]
+      }
+    },
+    "/tables/floor": {
+      "get": {
+        "tags": ["tables"],
+        "summary": "Floor board with operational table states and session balances",
+        "security": [{ "StaffCookie": [] }, { "Bearer": [] }],
+        "responses": {
+          "2XX": { "description": "Successful response" },
+          "default": {
+            "description": "Request failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/tables/{id}/bill": {
+      "get": {
+        "tags": ["tables"],
+        "summary": "Staff-only running table bill for the active session",
+        "security": [{ "StaffCookie": [] }, { "Bearer": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "2XX": { "description": "Successful response" },
+          "default": {
+            "description": "Request failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/tables/{id}/session": {
+      "post": {
+        "tags": ["tables"],
+        "summary": "Open or reuse the active dining session for a table",
+        "security": [{ "StaffCookie": [] }, { "Bearer": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "2XX": { "description": "Successful response" },
+          "default": {
+            "description": "Request failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/tables/{id}/payments": {
+      "post": {
+        "tags": ["tables"],
+        "summary": "Collect partial or full session payment (cash or UPI at counter)",
+        "security": [{ "StaffCookie": [] }, { "Bearer": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "2XX": { "description": "Successful response" },
+          "default": {
+            "description": "Request failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/tables/{id}/close": {
+      "post": {
+        "tags": ["tables"],
+        "summary": "Close session when balance is zero and online holds are resolved",
+        "security": [{ "StaffCookie": [] }, { "Bearer": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "2XX": { "description": "Successful response" },
+          "default": {
+            "description": "Request failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/tables/{id}/transfer": {
+      "post": {
+        "tags": ["tables"],
+        "summary": "Transfer an active party to another available table",
+        "security": [{ "StaffCookie": [] }, { "Bearer": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "2XX": { "description": "Successful response" },
+          "default": {
+            "description": "Request failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/tables/{id}/discount": {
+      "post": {
+        "tags": ["tables"],
+        "summary": "Apply an audited manager/owner discount to the session bill",
+        "security": [{ "StaffCookie": [] }, { "Bearer": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "2XX": { "description": "Successful response" },
+          "default": {
+            "description": "Request failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/orders/{id}/items/{lineId}/prep": {
+      "patch": {
+        "tags": ["orders"],
+        "summary": "Update item-level prep status (queued/preparing/ready/served)",
+        "security": [{ "StaffCookie": [] }, { "Bearer": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "lineId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "2XX": { "description": "Successful response" },
+          "default": {
+            "description": "Request failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/orders/{id}/items/{lineId}/void": {
+      "post": {
+        "tags": ["orders"],
+        "summary": "Void an order line with reason; does not restore consumed stock",
+        "security": [{ "StaffCookie": [] }, { "Bearer": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "lineId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "2XX": { "description": "Successful response" },
+          "default": {
+            "description": "Request failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
       }
     },
     "/tenants/me": {

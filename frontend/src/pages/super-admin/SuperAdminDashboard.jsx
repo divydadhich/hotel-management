@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Row, Col, Card, Table, Tag, Button, Typography, Space } from 'antd';
+import { Row, Col, Card, Table, Tag, Button, Space } from 'antd';
 import {
   Building2,
   Crown,
@@ -16,8 +16,6 @@ import tenantService from '../../services/tenant.service';
 import { formatDate } from '../../utils/formatters';
 import EmptyState from '../../components/common/EmptyState';
 import toast from 'react-hot-toast';
-
-const { Title, Text } = Typography;
 
 const SuperAdminDashboard = () => {
   const navigate = useNavigate();
@@ -89,112 +87,107 @@ const SuperAdminDashboard = () => {
 
   return (
     <div className="space-y-6">
-      {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white px-6 py-5 rounded-xl border border-slate-200/80 shadow-2xs">
-        <div>
-          <Title level={4} className="!mb-0.5 !font-bold !text-slate-900 !tracking-tight">
-            SaaS Platform Administration Console
-          </Title>
-          <Text className="text-slate-500 text-xs block">
-            Platform-wide multi-tenant fleet metrics, tenant lifecycle, and subscription management
-          </Text>
+      <div className="page-header">
+        <div className="min-w-0">
+          <h1 className="page-title">Platform administration</h1>
+          <p className="page-subtitle">
+            Multi-tenant fleet metrics, tenant lifecycle, and subscription plans.
+          </p>
         </div>
-        <Space size="small">
+        <Space size="small" wrap>
           <Button
-            icon={<Crown size={14} strokeWidth={2} />}
+            icon={<Crown size={14} strokeWidth={2} aria-hidden />}
             onClick={() => navigate('/super/plans')}
-            className="rounded-lg font-medium text-xs h-9 px-3.5 border-slate-200 text-slate-700"
           >
             Manage Plans
           </Button>
           <Button
             type="primary"
-            icon={<Plus size={14} strokeWidth={2} />}
+            icon={<Plus size={14} strokeWidth={2} aria-hidden />}
             onClick={() => navigate('/super/tenants/new')}
-            className="rounded-lg font-medium text-xs h-9 px-4 shadow-xs"
-            style={{ backgroundColor: '#386b58', borderColor: '#386b58' }}
           >
             Provision Business
           </Button>
         </Space>
       </div>
 
-      {/* Primary KPI Metrics */}
       <Row gutter={[14, 14]}>
         <Col xs={24} sm={12} lg={6}>
           <StatCard
             title="Registered Businesses"
-            value={stats?.totalTenants ?? 0}
+            value={stats?.totalTenants}
             icon={<Building2 size={18} strokeWidth={2.2} />}
-            color="#386b58"
-            subtitle={`${stats?.activeTenants ?? 0} active subscriptions`}
+            loading={loading}
+            subtitle={loading ? undefined : `${stats?.activeTenants ?? 0} active subscriptions`}
           />
         </Col>
         <Col xs={24} sm={12} lg={6}>
           <StatCard
             title="Active Operations"
-            value={stats?.activeTenants ?? 0}
+            value={stats?.activeTenants}
             icon={<CheckCircle2 size={18} strokeWidth={2.2} />}
-            color="#059669"
+            loading={loading}
             subtitle="Verified live tenants"
           />
         </Col>
         <Col xs={24} sm={12} lg={6}>
           <StatCard
             title="Platform Guest Orders"
-            value={stats?.totalOrders ?? 0}
+            value={stats?.totalOrders}
             icon={<ClipboardList size={18} strokeWidth={2.2} />}
-            color="#d97706"
+            loading={loading}
             subtitle="Across all tenants"
           />
         </Col>
         <Col xs={24} sm={12} lg={6}>
           <StatCard
             title="Platform Dining Guests"
-            value={stats?.totalCustomers ?? 0}
+            value={stats?.totalCustomers}
             icon={<Users size={18} strokeWidth={2.2} />}
-            color="#2563eb"
+            loading={loading}
             subtitle="Registered diners"
           />
         </Col>
       </Row>
 
-      {/* Onboarded Tenants Table */}
       <Card
         title={
-          <div className="flex items-center justify-between py-1">
-            <span className="font-semibold text-slate-900 text-sm">Recently Provisioned Businesses</span>
+          <div className="flex items-center justify-between py-1 gap-3">
+            <span className="font-semibold text-sm" style={{ color: 'var(--ink)' }}>Recently provisioned</span>
             <Button
               type="text"
               onClick={() => navigate('/super/tenants')}
-              icon={<ArrowRight size={14} strokeWidth={2} />}
-              className="text-xs font-semibold text-emerald-800 flex items-center gap-1"
+              icon={<ArrowRight size={14} strokeWidth={2} aria-hidden />}
+              className="text-xs font-semibold"
+              style={{ color: 'var(--brand)' }}
             >
-              View All Tenants
+              View all tenants
             </Button>
           </div>
         }
-        className="rounded-xl shadow-xs border border-slate-200/80 bg-white"
+        className="panel border-0"
       >
-        <Table
-          dataSource={tenants}
-          columns={columns}
-          rowKey="_id"
-          loading={loading}
-          pagination={false}
-          size="middle"
-          locale={{
-            emptyText: (
-              <EmptyState
-                title="No tenants onboarded yet"
-                description="Click 'Provision Business' to create the first hospitality tenant on the platform."
-                action={() => navigate('/super/tenants/new')}
-                actionText="Provision Business"
-                icon={Building2}
-              />
-            ),
-          }}
-        />
+        <div className="table-scroll">
+          <Table
+            dataSource={tenants}
+            columns={columns}
+            rowKey="_id"
+            loading={loading}
+            pagination={false}
+            size="middle"
+            locale={{
+              emptyText: loading ? null : (
+                <EmptyState
+                  title="No tenants onboarded yet"
+                  description="Provision the first hospitality tenant on the platform."
+                  action={() => navigate('/super/tenants/new')}
+                  actionText="Provision Business"
+                  icon={Building2}
+                />
+              ),
+            }}
+          />
+        </div>
       </Card>
     </div>
   );

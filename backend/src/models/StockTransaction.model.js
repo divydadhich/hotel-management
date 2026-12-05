@@ -36,6 +36,7 @@ const stockTransactionSchema = new mongoose.Schema(
     expiryDate: { type: Date },
     reason: { type: String, trim: true, maxlength: 300 },
     performedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    idempotencyKey: { type: String },
   },
   { timestamps: true }
 );
@@ -44,6 +45,10 @@ stockTransactionSchema.index({ tenantId: 1, createdAt: -1 });
 stockTransactionSchema.index({ tenantId: 1, inventoryItemId: 1, createdAt: -1 });
 stockTransactionSchema.index({ tenantId: 1, type: 1 });
 stockTransactionSchema.index({ referenceType: 1, referenceId: 1 });
+stockTransactionSchema.index(
+  { tenantId: 1, idempotencyKey: 1 },
+  { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } }
+);
 
 module.exports = mongoose.model('StockTransaction', stockTransactionSchema);
 module.exports.TRANSACTION_TYPES = TRANSACTION_TYPES;

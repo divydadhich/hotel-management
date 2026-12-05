@@ -1,42 +1,41 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import ProtectedRoute from './ProtectedRoute';
 import DashboardLayout from '../components/layout/DashboardLayout';
 import AuthLayout from '../components/layout/AuthLayout';
 import CustomerLayout from '../components/layout/CustomerLayout';
+import { RouteFallback } from '../components/common/PageSkeleton';
+import { ROLES, ROLE_DASHBOARD_ROUTES } from '../utils/constants';
 
-// Auth
+// Public guest paths stay eager so QR menu is usable without waiting on staff chunks.
 import Login from '../pages/auth/Login';
-
-// Super Admin
-import SuperAdminDashboard from '../pages/super-admin/SuperAdminDashboard';
-import TenantList from '../pages/super-admin/TenantList';
-import TenantCreate from '../pages/super-admin/TenantCreate';
-import SubscriptionPlans from '../pages/super-admin/SubscriptionPlans';
-
-// Owner
-import OwnerDashboard from '../pages/owner/OwnerDashboard';
-import MenuManagement from '../pages/owner/MenuManagement';
-import TableManagement from '../pages/owner/TableManagement';
-import OrderManagement from '../pages/owner/OrderManagement';
-import StaffManagement from '../pages/owner/StaffManagement';
-import CouponManagement from '../pages/owner/CouponManagement';
-import ReviewManagement from '../pages/owner/ReviewManagement';
-import BusinessProfile from '../pages/owner/BusinessProfile';
-
-// Staff
-import ReceptionistDashboard from '../pages/receptionist/ReceptionistDashboard';
-import KitchenDashboard from '../pages/kitchen/KitchenDashboard';
-
-// Customer QR Menu
 import CustomerMenu from '../pages/customer/CustomerMenu';
 import CustomerDemo from '../pages/customer/CustomerDemo';
-
-// Fallbacks
 import NotFound from '../pages/NotFound';
 import Unauthorized from '../pages/Unauthorized';
 
-import { ROLES, ROLE_DASHBOARD_ROUTES } from '../utils/constants';
+const SuperAdminDashboard = lazy(() => import('../pages/super-admin/SuperAdminDashboard'));
+const TenantList = lazy(() => import('../pages/super-admin/TenantList'));
+const TenantCreate = lazy(() => import('../pages/super-admin/TenantCreate'));
+const SubscriptionPlans = lazy(() => import('../pages/super-admin/SubscriptionPlans'));
+const OwnerDashboard = lazy(() => import('../pages/owner/OwnerDashboard'));
+const MenuManagement = lazy(() => import('../pages/owner/MenuManagement'));
+const TableManagement = lazy(() => import('../pages/owner/TableManagement'));
+const OrderManagement = lazy(() => import('../pages/owner/OrderManagement'));
+const StaffManagement = lazy(() => import('../pages/owner/StaffManagement'));
+const CouponManagement = lazy(() => import('../pages/owner/CouponManagement'));
+const ReviewManagement = lazy(() => import('../pages/owner/ReviewManagement'));
+const BusinessProfile = lazy(() => import('../pages/owner/BusinessProfile'));
+const ReceptionistDashboard = lazy(() => import('../pages/receptionist/ReceptionistDashboard'));
+const KitchenDashboard = lazy(() => import('../pages/kitchen/KitchenDashboard'));
+const FloorBoard = lazy(() => import('../pages/floor/FloorBoard'));
+const WaiterPOS = lazy(() => import('../pages/floor/WaiterPOS'));
+const TableCheckout = lazy(() => import('../pages/floor/TableCheckout'));
+const InventoryManagement = lazy(() => import('../pages/owner/InventoryManagement'));
+const ShiftReports = lazy(() => import('../pages/owner/ShiftReports'));
+const RepeatCustomers = lazy(() => import('../pages/owner/RepeatCustomers'));
+const ReservationsWaitlist = lazy(() => import('../pages/receptionist/ReservationsWaitlist'));
 
 const AuthRedirect = ({ children }) => {
   const { isAuthenticated, user } = useSelector((state) => state.auth);
@@ -47,20 +46,26 @@ const AuthRedirect = ({ children }) => {
 };
 
 function StaffAccount() {
-  const user = useSelector(state => state.auth.user);
-  return <section aria-label="Staff account"><h1>{user.name}</h1><p>{user.email}</p><p>Role: {user.role}</p></section>;
+  const user = useSelector((state) => state.auth.user);
+  return (
+    <section className="panel p-6" aria-label="Staff account">
+      <h1 className="page-title">{user?.name}</h1>
+      <p className="page-subtitle">{user?.email}</p>
+      <p className="mt-3 text-sm capitalize" style={{ color: 'var(--ink)' }}>Role: {user?.role}</p>
+    </section>
+  );
 }
+
+const Lazy = ({ children }) => <Suspense fallback={<RouteFallback />}>{children}</Suspense>;
 
 const AppRoutes = () => (
   <Routes>
-    {/* Public Customer QR Landing Routes */}
     <Route element={<CustomerLayout />}>
       <Route path="/demo/customer" element={<CustomerDemo />} />
       <Route path="/menu/:slug/table/:token" element={<CustomerMenu />} />
       <Route path="/menu/:slug" element={<CustomerMenu />} />
     </Route>
 
-    {/* Auth Routes */}
     <Route element={<AuthLayout />}>
       <Route
         path="/login"
@@ -72,7 +77,6 @@ const AppRoutes = () => (
       />
     </Route>
 
-    {/* Authenticated Dashboard Routes */}
     <Route
       element={
         <ProtectedRoute>
@@ -81,12 +85,12 @@ const AppRoutes = () => (
       }
     >
       <Route path="/staff-account" element={<StaffAccount />} />
-      {/* Super Admin */}
+
       <Route
         path="/super/dashboard"
         element={
           <ProtectedRoute allowedRoles={[ROLES.SUPER_ADMIN]}>
-            <SuperAdminDashboard />
+            <Lazy><SuperAdminDashboard /></Lazy>
           </ProtectedRoute>
         }
       />
@@ -94,7 +98,7 @@ const AppRoutes = () => (
         path="/super/tenants"
         element={
           <ProtectedRoute allowedRoles={[ROLES.SUPER_ADMIN]}>
-            <TenantList />
+            <Lazy><TenantList /></Lazy>
           </ProtectedRoute>
         }
       />
@@ -102,7 +106,7 @@ const AppRoutes = () => (
         path="/super/tenants/new"
         element={
           <ProtectedRoute allowedRoles={[ROLES.SUPER_ADMIN]}>
-            <TenantCreate />
+            <Lazy><TenantCreate /></Lazy>
           </ProtectedRoute>
         }
       />
@@ -110,17 +114,40 @@ const AppRoutes = () => (
         path="/super/plans"
         element={
           <ProtectedRoute allowedRoles={[ROLES.SUPER_ADMIN]}>
-            <SubscriptionPlans />
+            <Lazy><SubscriptionPlans /></Lazy>
           </ProtectedRoute>
         }
       />
 
-      {/* Hotel / Restaurant Owner */}
       <Route
         path="/dashboard"
         element={
-          <ProtectedRoute allowedRoles={[ROLES.OWNER, "accountant"]}>
-            <OwnerDashboard />
+          <ProtectedRoute allowedRoles={[ROLES.OWNER, 'accountant']}>
+            <Lazy><OwnerDashboard /></Lazy>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/shift-reports"
+        element={
+          <ProtectedRoute allowedRoles={[ROLES.OWNER, 'manager', 'accountant']}>
+            <Lazy><ShiftReports /></Lazy>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/repeat-customers"
+        element={
+          <ProtectedRoute allowedRoles={[ROLES.OWNER, 'manager']}>
+            <Lazy><RepeatCustomers /></Lazy>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/reservations"
+        element={
+          <ProtectedRoute allowedRoles={[ROLES.OWNER, ROLES.RECEPTIONIST, 'manager', 'waiter']}>
+            <Lazy><ReservationsWaitlist /></Lazy>
           </ProtectedRoute>
         }
       />
@@ -128,7 +155,15 @@ const AppRoutes = () => (
         path="/menu"
         element={
           <ProtectedRoute allowedRoles={[ROLES.OWNER]}>
-            <MenuManagement />
+            <Lazy><MenuManagement /></Lazy>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/inventory"
+        element={
+          <ProtectedRoute allowedRoles={[ROLES.OWNER, 'manager']}>
+            <Lazy><InventoryManagement /></Lazy>
           </ProtectedRoute>
         }
       />
@@ -136,15 +171,15 @@ const AppRoutes = () => (
         path="/tables"
         element={
           <ProtectedRoute allowedRoles={[ROLES.OWNER, ROLES.RECEPTIONIST]}>
-            <TableManagement />
+            <Lazy><TableManagement /></Lazy>
           </ProtectedRoute>
         }
       />
       <Route
         path="/orders"
         element={
-          <ProtectedRoute allowedRoles={[ROLES.OWNER, "manager"]}>
-            <OrderManagement />
+          <ProtectedRoute allowedRoles={[ROLES.OWNER, 'manager']}>
+            <Lazy><OrderManagement /></Lazy>
           </ProtectedRoute>
         }
       />
@@ -152,7 +187,7 @@ const AppRoutes = () => (
         path="/staff"
         element={
           <ProtectedRoute allowedRoles={[ROLES.OWNER]}>
-            <StaffManagement />
+            <Lazy><StaffManagement /></Lazy>
           </ProtectedRoute>
         }
       />
@@ -160,7 +195,7 @@ const AppRoutes = () => (
         path="/coupons"
         element={
           <ProtectedRoute allowedRoles={[ROLES.OWNER]}>
-            <CouponManagement />
+            <Lazy><CouponManagement /></Lazy>
           </ProtectedRoute>
         }
       />
@@ -168,7 +203,7 @@ const AppRoutes = () => (
         path="/reviews"
         element={
           <ProtectedRoute allowedRoles={[ROLES.OWNER]}>
-            <ReviewManagement />
+            <Lazy><ReviewManagement /></Lazy>
           </ProtectedRoute>
         }
       />
@@ -176,33 +211,55 @@ const AppRoutes = () => (
         path="/profile"
         element={
           <ProtectedRoute allowedRoles={[ROLES.OWNER]}>
-            <BusinessProfile />
+            <Lazy><BusinessProfile /></Lazy>
           </ProtectedRoute>
         }
       />
 
-      {/* Receptionist */}
+      <Route
+        path="/floor"
+        element={
+          <ProtectedRoute allowedRoles={[ROLES.OWNER, ROLES.RECEPTIONIST, 'manager', 'cashier', 'waiter']}>
+            <Lazy><FloorBoard /></Lazy>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/floor/:tableId/order"
+        element={
+          <ProtectedRoute allowedRoles={[ROLES.OWNER, ROLES.RECEPTIONIST, 'manager', 'cashier', 'waiter']}>
+            <Lazy><WaiterPOS /></Lazy>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/floor/:tableId/bill"
+        element={
+          <ProtectedRoute allowedRoles={[ROLES.OWNER, ROLES.RECEPTIONIST, 'manager', 'cashier', 'waiter']}>
+            <Lazy><TableCheckout /></Lazy>
+          </ProtectedRoute>
+        }
+      />
+
       <Route
         path="/receptionist"
         element={
-          <ProtectedRoute allowedRoles={[ROLES.RECEPTIONIST, "cashier", "waiter"]}>
-            <ReceptionistDashboard />
+          <ProtectedRoute allowedRoles={[ROLES.RECEPTIONIST, 'cashier', 'waiter']}>
+            <Lazy><ReceptionistDashboard /></Lazy>
           </ProtectedRoute>
         }
       />
 
-      {/* Kitchen Display System */}
       <Route
         path="/kitchen"
         element={
-          <ProtectedRoute allowedRoles={[ROLES.KITCHEN, "chef"]}>
-            <KitchenDashboard />
+          <ProtectedRoute allowedRoles={[ROLES.KITCHEN, 'chef']}>
+            <Lazy><KitchenDashboard /></Lazy>
           </ProtectedRoute>
         }
       />
     </Route>
 
-    {/* Fallbacks */}
     <Route path="/" element={<Navigate to="/login" replace />} />
     <Route path="/unauthorized" element={<Unauthorized />} />
     <Route path="*" element={<NotFound />} />

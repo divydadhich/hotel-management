@@ -4,7 +4,6 @@ import {
   Button,
   Badge,
   Drawer,
-  Typography,
   Spin,
   Tag,
   Input,
@@ -32,8 +31,18 @@ import tenantService from '../../services/tenant.service';
 import { io } from 'socket.io-client';
 import { SOCKET_URL } from '../../utils/constants';
 import toast from 'react-hot-toast';
+import GuestDiningActions from '../../components/guest/GuestDiningActions';
 
-const { Title, Text } = Typography;
+function readableOn(hex = '#2f5d4a') {
+  const raw = String(hex).replace('#', '');
+  const full = raw.length === 3 ? raw.split('').map((c) => c + c).join('') : raw;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return '#ffffff';
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.62 ? '#1f2a24' : '#ffffff';
+}
 
 let checkoutScript;
 function loadCheckout() {
@@ -325,10 +334,10 @@ const CustomerMenu = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50">
+      <div className="min-h-screen flex flex-col items-center justify-center" style={{ background: 'var(--page)' }} role="status" aria-busy="true">
         <Spin size="large" />
-        <p className="mt-4 text-slate-500 font-semibold text-xs tracking-wider uppercase">
-          Loading Digital Menu...
+        <p className="mt-4 font-semibold text-xs tracking-wider uppercase" style={{ color: 'var(--muted)' }}>
+          Loading menu...
         </p>
       </div>
     );
@@ -336,18 +345,17 @@ const CustomerMenu = () => {
 
   if (error) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6 bg-slate-50">
-        <div className="bg-white p-8 rounded-3xl shadow-xl max-w-sm text-center border border-slate-100">
-          <div className="w-16 h-16 bg-rose-50 text-rose-500 text-3xl rounded-2xl flex items-center justify-center mx-auto mb-4">
-            <ExclamationCircleOutlined />
+      <div className="min-h-screen flex items-center justify-center p-6" style={{ background: 'var(--page)' }}>
+        <div className="panel p-8 max-w-sm text-center">
+          <div className="w-16 h-16 text-3xl rounded-2xl flex items-center justify-center mx-auto mb-4" style={{ background: 'color-mix(in srgb, var(--danger) 12%, transparent)', color: 'var(--danger)' }}>
+            <ExclamationCircleOutlined aria-hidden />
           </div>
-          <h2 className="text-xl font-black text-slate-900 mb-2">Notice</h2>
-          <p className="text-slate-500 text-xs leading-relaxed mb-6">{error}</p>
+          <h2 className="text-xl font-semibold mb-2" style={{ color: 'var(--ink)' }}>Notice</h2>
+          <p className="text-xs leading-relaxed mb-6" style={{ color: 'var(--muted)' }}>{error}</p>
           <Button
             type="primary"
             onClick={() => window.location.reload()}
             className="rounded-xl w-full font-bold"
-            style={{ backgroundColor: '#386b58', borderColor: '#386b58' }}
           >
             Retry Loading
           </Button>
@@ -370,74 +378,93 @@ const CustomerMenu = () => {
     );
   }
 
-  const primaryColor = tenant?.primaryColor || '#386b58';
+  const primaryColor = tenant?.primaryColor || '#2f5d4a';
+  const onPrimary = readableOn(primaryColor);
+  const canOrder = Boolean(table);
 
   return (
-    <div className="max-w-md mx-auto min-h-screen bg-slate-50 pb-28 relative shadow-2xl">
-      {/* Restaurant Header */}
-      <div
-        className="relative border-b border-slate-200 bg-white p-6 pt-10 text-slate-800"
-      >
-        <div className="flex items-start justify-between">
-          <div>
+    <div className="max-w-md mx-auto min-h-screen pb-28 relative" style={{ background: 'var(--page)', boxShadow: 'var(--shadow-md)' }}>
+      <header className="relative p-6 pt-10" style={{ background: 'var(--surface)', borderBottom: '1px solid var(--line)', color: 'var(--ink)' }}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
             <div className="flex items-center gap-2 mb-1">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Open for dine-in</span>
+              <span className="w-2.5 h-2.5 rounded-full" style={{ background: 'var(--success)' }} aria-hidden />
+              <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--brand)' }}>Open for dine-in</span>
             </div>
-            <h1 className="text-2xl font-semibold text-slate-900 leading-tight">{tenant?.name}</h1>
-            <p className="text-slate-500 text-xs mt-1 max-w-xs">{tenant?.welcomeMessage}</p>
+            <h1 className="text-2xl font-semibold leading-tight truncate" style={{ color: 'var(--ink)', fontFamily: 'var(--font-display)' }}>{tenant?.name}</h1>
+            <p className="text-xs mt-1 max-w-xs" style={{ color: 'var(--muted)' }}>{tenant?.welcomeMessage}</p>
           </div>
           {table && (
-            <div className="bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 text-center flex-shrink-0">
-              <span className="text-[10px] uppercase font-bold text-slate-500 block">Table</span>
-              <span className="text-lg font-semibold text-slate-800 leading-tight">{table.number}</span>
+            <div className="px-3 py-1.5 rounded-xl text-center flex-shrink-0" style={{ background: 'var(--page)', border: '1px solid var(--line)' }}>
+              <span className="text-[10px] uppercase font-bold block" style={{ color: 'var(--muted)' }}>Table</span>
+              <span className="text-lg font-semibold leading-tight" style={{ color: 'var(--ink)' }}>{table.number}</span>
             </div>
           )}
         </div>
 
-        {/* Search bar inside header */}
         <div className="mt-5">
           <Input
-            placeholder="Search our delicious dishes..."
-            prefix={<SearchOutlined className="text-slate-400 mr-1" />}
+            placeholder="Search dishes..."
+            prefix={<SearchOutlined style={{ color: 'var(--muted)' }} className="mr-1" />}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="rounded-2xl bg-white text-slate-800 border-none shadow-md py-2.5"
+            className="rounded-2xl py-2.5"
             allowClear
+            aria-label="Search menu items"
           />
+        </div>
+      </header>
+
+      {!loading && tenant && (
+        <GuestDiningActions slug={slug} settings={settings} />
+      )}
+
+      <div
+        className="guest-mode-banner"
+        data-mode={canOrder ? 'order' : 'browse'}
+        role="status"
+      >
+        <div>
+          <strong>{canOrder ? 'Ordering enabled' : 'Browsing only'}</strong>
+          {canOrder
+            ? `You are seated at table ${table.number}. Add dishes and place your order when ready.`
+            : 'You can browse this menu freely. Scan the QR code on your table to place an order.'}
         </div>
       </div>
 
-      {/* Filter and Categories Bar */}
-      <div className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-100 py-3 shadow-xs">
-        {/* Veg filter toggle */}
+      <div className="sticky top-0 z-30 py-3" style={{ background: 'color-mix(in srgb, var(--surface) 94%, transparent)', backdropFilter: 'blur(10px)', borderBottom: '1px solid var(--line)' }}>
         <div className="px-4 mb-2.5 flex items-center justify-between">
-          <span className="text-xs font-bold text-slate-700">Categories</span>
+          <span className="text-xs font-bold" style={{ color: 'var(--ink)' }}>Categories</span>
           <button
+            type="button"
             onClick={() => setFilterVegOnly(!filterVegOnly)}
-            className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border transition-colors ${
-              filterVegOnly
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
-                : 'bg-slate-50 text-slate-500 border-slate-200'
-            }`}
+            aria-pressed={filterVegOnly}
+            className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border transition-colors"
+            style={{
+              background: filterVegOnly ? 'var(--brand-soft)' : 'var(--page)',
+              color: filterVegOnly ? 'var(--brand)' : 'var(--muted)',
+              borderColor: 'var(--line)',
+            }}
           >
-            <span className="w-2 h-2 rounded-full bg-emerald-600" />
-            <span>Veg Only</span>
+            <span className="w-2 h-2 rounded-full" style={{ background: 'var(--success)' }} aria-hidden />
+            <span>Veg only</span>
           </button>
         </div>
 
-        {/* Category Pills */}
-        <div className="flex gap-2 px-4 overflow-x-auto no-scrollbar pb-1">
+        <div className="flex gap-2 px-4 overflow-x-auto no-scrollbar pb-1" role="tablist" aria-label="Menu categories">
           {menu.map((cat) => {
             const isSelected = activeCategory === cat._id;
             return (
               <button
                 key={cat._id}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
                 onClick={() => setActiveCategory(cat._id)}
-                className={`flex-shrink-0 px-4 py-2 rounded-2xl text-xs font-bold transition-all shadow-xs ${
-                  isSelected ? 'text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-                style={isSelected ? { backgroundColor: primaryColor } : {}}
+                className="flex-shrink-0 px-4 py-2 rounded-2xl text-xs font-bold transition-all"
+                style={isSelected
+                  ? { backgroundColor: primaryColor, color: onPrimary }
+                  : { background: 'var(--page)', color: 'var(--ink)', border: '1px solid var(--line)' }}
               >
                 {cat.name}
               </button>
@@ -446,10 +473,9 @@ const CustomerMenu = () => {
         </div>
       </div>
 
-      {/* Menu Dishes List */}
       <div className="p-4 space-y-3">
         {displayItems.length === 0 ? (
-          <div className="text-center py-20 text-slate-400 text-xs">
+          <div className="text-center py-20 text-xs" style={{ color: 'var(--muted)' }}>
             No dishes matching your filter in this category.
           </div>
         ) : (
@@ -458,18 +484,19 @@ const CustomerMenu = () => {
             return (
               <div
                 key={item._id}
-                className="bg-white rounded-3xl p-4 shadow-sm border border-slate-100/80 flex gap-3.5 items-start hover:shadow-md transition-shadow"
+                className="rounded-3xl p-4 flex gap-3.5 items-start"
+                style={{ background: 'var(--surface)', border: '1px solid var(--line)', boxShadow: 'var(--shadow-sm)' }}
               >
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-1">
                     <span
-                      className={`w-3.5 h-3.5 border-2 rounded-sm flex items-center justify-center flex-shrink-0 ${
-                        item.isVeg ? 'border-emerald-600' : 'border-rose-600'
-                      }`}
+                      className="w-3.5 h-3.5 border-2 rounded-sm flex items-center justify-center flex-shrink-0"
+                      style={{ borderColor: item.isVeg ? 'var(--success)' : 'var(--danger)' }}
+                      aria-label={item.isVeg ? 'Vegetarian' : 'Non-vegetarian'}
                     >
-                      <span className={`w-1.5 h-1.5 rounded-full ${item.isVeg ? 'bg-emerald-600' : 'bg-rose-600'}`} />
+                      <span className="w-1.5 h-1.5 rounded-full" style={{ background: item.isVeg ? 'var(--success)' : 'var(--danger)' }} />
                     </span>
-                    <h3 className="font-extrabold text-slate-800 text-sm leading-tight truncate">{item.name}</h3>
+                    <h3 className="font-extrabold text-sm leading-tight truncate" style={{ color: 'var(--ink)' }}>{item.name}</h3>
                   </div>
 
                   {item.isBestseller && (
@@ -478,44 +505,51 @@ const CustomerMenu = () => {
                     </Tag>
                   )}
 
-                  <p className="text-slate-400 text-xs line-clamp-2 leading-relaxed mb-3">
+                  <p className="text-xs line-clamp-2 leading-relaxed mb-3" style={{ color: 'var(--muted)' }}>
                     {item.description}
                   </p>
 
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <div>
                       {item.discountedPrice != null ? (
                         <div className="flex items-baseline gap-1.5">
-                          <span className="font-black text-slate-900 text-base">{money(item.discountedPrice)}</span>
-                          <span className="text-slate-400 line-through text-xs font-semibold">{money(item.price)}</span>
+                          <span className="font-black text-base" style={{ color: 'var(--ink)' }}>{money(item.discountedPrice)}</span>
+                          <span className="line-through text-xs font-semibold" style={{ color: 'var(--muted)' }}>{money(item.price)}</span>
                         </div>
                       ) : (
-                        <span className="font-black text-slate-900 text-base">{money(item.price)}</span>
+                        <span className="font-black text-base" style={{ color: 'var(--ink)' }}>{money(item.price)}</span>
                       )}
                     </div>
 
-                    {/* Add / Qty Controls */}
                     {qty === 0 ? (
                       <Button
                         type="primary"
                         onClick={() => addToCart(item)}
-                        className="rounded-xl font-bold text-xs h-8 px-4 shadow-sm"
-                        style={{ backgroundColor: primaryColor, borderColor: primaryColor }}
+                        disabled={!canOrder}
+                        className="rounded-xl font-bold text-xs h-9 px-4"
+                        style={{ backgroundColor: primaryColor, borderColor: primaryColor, color: onPrimary }}
+                        aria-label={`Add ${item.name} to cart`}
                       >
                         ADD +
                       </Button>
                     ) : (
-                      <div className="flex items-center gap-2 bg-indigo-50 border border-indigo-200 rounded-xl px-2 py-1">
+                      <div className="flex items-center gap-2 rounded-xl px-2 py-1" style={{ background: 'var(--brand-soft)', border: '1px solid var(--line)' }}>
                         <button
+                          type="button"
                           onClick={() => removeFromCart(item._id)}
-                          className="w-6 h-6 rounded-lg bg-white text-indigo-700 font-bold flex items-center justify-center shadow-xs"
+                          className="w-7 h-7 rounded-lg font-bold flex items-center justify-center"
+                          style={{ background: 'var(--surface)', color: 'var(--brand)' }}
+                          aria-label={`Decrease ${item.name}`}
                         >
                           <MinusOutlined className="text-[10px]" />
                         </button>
-                        <span className="font-extrabold text-xs text-indigo-900 w-4 text-center">{qty}</span>
+                        <span className="font-extrabold text-xs w-4 text-center" style={{ color: 'var(--ink)' }}>{qty}</span>
                         <button
+                          type="button"
                           onClick={() => addToCart(item)}
-                          className="w-6 h-6 rounded-lg bg-white text-indigo-700 font-bold flex items-center justify-center shadow-xs"
+                          className="w-7 h-7 rounded-lg font-bold flex items-center justify-center"
+                          style={{ background: 'var(--surface)', color: 'var(--brand)' }}
+                          aria-label={`Increase ${item.name}`}
                         >
                           <PlusOutlined className="text-[10px]" />
                         </button>
@@ -529,7 +563,13 @@ const CustomerMenu = () => {
         )}
       </div>
 
-      {activeOrder && <Button block onClick={() => setTrackingModalOpen(true)}>Track order {activeOrder.orderNumber}</Button>}
+      {activeOrder && (
+        <div className="px-4 mb-3">
+          <Button block onClick={() => setTrackingModalOpen(true)} className="h-11 touch-target">
+            Track order {activeOrder.orderNumber}
+          </Button>
+        </div>
+      )}
       <Modal open={Boolean(choice)} title={choice?.item.name} onCancel={() => setChoice(null)}
         okText="Add to cart" onOk={() => {
           addLine(choice.item, choice.item.variants.find(x => x.name === choice.variant),
@@ -543,30 +583,30 @@ const CustomerMenu = () => {
           options={choice.item.addons.map(x => ({ value: x.name, disabled: x.isRequired,
             label: x.name + ' · ' + money(x.price) + (x.isRequired ? ' (required)' : '') }))} />}
       </Modal>
-      {/* Floating Bottom Cart Bar */}
       {totalItemsCount > 0 && (
-        <div className="fixed bottom-4 left-4 right-4 max-w-md mx-auto z-40">
-          <div
+        <div className="fixed bottom-4 left-4 right-4 max-w-md mx-auto z-40" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+          <button
+            type="button"
             onClick={() => setCartOpen(true)}
-            className="p-4 rounded-3xl shadow-2xl flex items-center justify-between text-white cursor-pointer active:scale-98 transition-transform"
-            style={{ backgroundColor: primaryColor }}
+            className="p-4 rounded-3xl w-full flex items-center justify-between cursor-pointer"
+            style={{ backgroundColor: primaryColor, color: onPrimary, boxShadow: 'var(--shadow-lg)' }}
+            aria-label={`View cart with ${totalItemsCount} items totaling ${money(grandTotal)}`}
           >
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur flex items-center justify-center">
-                <ShoppingCartOutlined className="text-xl" />
+              <div className="w-10 h-10 rounded-2xl flex items-center justify-center" style={{ background: 'rgba(255,255,255,0.2)' }}>
+                <ShoppingCartOutlined className="text-xl" aria-hidden />
               </div>
-              <div>
-                <span className="text-xs uppercase font-bold text-white/80 block leading-none">
-                  {totalItemsCount} {totalItemsCount === 1 ? 'Dish' : 'Dishes'} in Cart
+              <div className="text-left">
+                <span className="text-xs uppercase font-bold block leading-none" style={{ opacity: 0.85 }}>
+                  {totalItemsCount} {totalItemsCount === 1 ? 'dish' : 'dishes'} in cart
                 </span>
                 <span className="text-lg font-black tracking-tight leading-tight">{money(grandTotal)}</span>
               </div>
             </div>
-            <div className="flex items-center gap-1 font-extrabold text-sm bg-white/20 backdrop-blur px-4 py-2 rounded-2xl">
-              <span>View Bill</span>
-              <span>→</span>
+            <div className="flex items-center gap-1 font-extrabold text-sm px-4 py-2 rounded-2xl" style={{ background: 'rgba(255,255,255,0.2)' }}>
+              <span>View bill</span>
             </div>
-          </div>
+          </button>
         </div>
       )}
 
@@ -574,7 +614,7 @@ const CustomerMenu = () => {
       <Drawer
         title={
           <div className="flex items-center justify-between">
-            <span className="font-black text-slate-900 text-base">Your Dining Cart</span>
+            <span className="font-black text-base" style={{ color: 'var(--ink)' }}>Your dining cart</span>
             {table && <Tag color="purple">Table {table.number}</Tag>}
           </div>
         }

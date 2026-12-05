@@ -7,7 +7,7 @@ function transaction(work) {
     readPreference: 'primary', readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' },
   });
 }
-function fail(statusCode, message) {
-  throw Object.assign(new Error(message), { statusCode });
+function fail(statusCode, message, details) {
+  throw Object.assign(new Error(message), { statusCode, details });
 }
 module.exports = { transaction, fail };

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Layout } from 'antd';
 import { Outlet } from 'react-router-dom';
 import { useSelector } from 'react-redux';
@@ -10,24 +10,42 @@ const { Content } = Layout;
 const DashboardLayout = () => {
   const { sidebarCollapsed } = useSelector((state) => state.ui);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const sidebarWidth = sidebarCollapsed ? 76 : 250;
+  const menuButtonRef = useRef(null);
+
+  const closeMobileMenu = useCallback(() => {
+    setMobileMenuOpen(false);
+    requestAnimationFrame(() => {
+      menuButtonRef.current?.focus?.();
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') closeMobileMenu();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen, closeMobileMenu]);
 
   return (
     <Layout className="dashboard-layout">
+      <a href="#main-content" className="skip-link">
+        Skip to content
+      </a>
       <Sidebar
         collapsed={sidebarCollapsed}
         mobileOpen={mobileMenuOpen}
-        onClose={() => setMobileMenuOpen(false)}
+        onClose={closeMobileMenu}
       />
       <Layout
-        className="dashboard-main-layout"
-        style={{
-          marginLeft: sidebarWidth,
-          transition: 'margin-left 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-        }}
+        className={`dashboard-main-layout ${sidebarCollapsed ? 'is-collapsed' : ''}`}
       >
-        <Navbar onMenuClick={() => setMobileMenuOpen(true)} />
-        <Content className="dashboard-content" style={{ margin: 24, minHeight: 'calc(100vh - 112px)' }}>
+        <Navbar
+          menuButtonRef={menuButtonRef}
+          onMenuClick={() => setMobileMenuOpen(true)}
+        />
+        <Content id="main-content" className="dashboard-content" tabIndex={-1}>
           <Outlet />
         </Content>
       </Layout>

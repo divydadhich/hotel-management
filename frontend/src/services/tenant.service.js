@@ -177,7 +177,57 @@ const tenantService = {
     return data;
   },
 
+  getFloor: async () => {
+    const { data } = await api.get('/tables/floor');
+    return data;
+  },
+
+  getTableBill: async (tableId) => {
+    const { data } = await api.get(`/tables/${tableId}/bill`);
+    return data;
+  },
+
+  openTableSession: async (tableId, payload = {}) => {
+    const { data } = await api.post(`/tables/${tableId}/session`, payload);
+    return data;
+  },
+
+  collectTablePayment: async (tableId, payload) => {
+    const { data } = await api.post(`/tables/${tableId}/payments`, payload);
+    return data;
+  },
+
+  closeTableSession: async (tableId) => {
+    const { data } = await api.post(`/tables/${tableId}/close`);
+    return data;
+  },
+
+  transferTableSession: async (tableId, payload) => {
+    const { data } = await api.post(`/tables/${tableId}/transfer`, payload);
+    return data;
+  },
+
+  applyTableDiscount: async (tableId, payload) => {
+    const { data } = await api.post(`/tables/${tableId}/discount`, payload);
+    return data;
+  },
+
   // Order Management
+  placeStaffOrder: async (payload) => {
+    const { data } = await api.post('/orders', payload);
+    return data;
+  },
+
+  updateLinePrep: async (orderId, lineId, payload) => {
+    const { data } = await api.patch(`/orders/${orderId}/items/${lineId}/prep`, payload);
+    return data;
+  },
+
+  voidOrderLine: async (orderId, lineId, payload) => {
+    const { data } = await api.post(`/orders/${orderId}/items/${lineId}/void`, payload);
+    return data;
+  },
+
   getActiveOrders: async () => {
     const orders = new Map();
     let page = 1;
@@ -262,6 +312,168 @@ const tenantService = {
 
   deleteCoupon: async (id) => {
     const { data } = await api.delete(`/coupons/${id}`);
+    return data;
+  },
+
+  // Inventory / purchasing / food cost (Phase 6)
+  getInventoryDashboard: async () => {
+    const { data } = await api.get('/inventory/dashboard');
+    return data;
+  },
+  getInventoryItems: async (params = {}) => {
+    const { data } = await api.get('/inventory/items', { params });
+    return data;
+  },
+  createInventoryItem: async (payload) => {
+    const { data } = await api.post('/inventory/items', payload);
+    return data;
+  },
+  getSuppliers: async () => {
+    const { data } = await api.get('/inventory/suppliers');
+    return data;
+  },
+  createSupplier: async (payload) => {
+    const { data } = await api.post('/inventory/suppliers', payload);
+    return data;
+  },
+  recordPurchase: async (payload) => {
+    const { data } = await api.post('/inventory/purchases', payload);
+    return data;
+  },
+  getPurchases: async (params = {}) => {
+    const { data } = await api.get('/inventory/purchases', { params });
+    return data;
+  },
+  recordWastage: async (payload) => {
+    const { data } = await api.post('/inventory/wastage', payload);
+    return data;
+  },
+  getStockTransactions: async (params = {}) => {
+    const { data } = await api.get('/inventory/transactions', { params });
+    return data;
+  },
+  getFoodCostAnalysis: async () => {
+    const { data } = await api.get('/recipes/food-cost');
+    return data;
+  },
+  getRecipes: async (params = {}) => {
+    const { data } = await api.get('/recipes', { params });
+    return data;
+  },
+  upsertRecipe: async (payload) => {
+    const { data } = await api.post('/recipes', payload);
+    return data;
+  },
+  recalculateRecipeCosts: async () => {
+    const { data } = await api.post('/recipes/recalculate');
+    return data;
+  },
+
+  // Cashier shifts (Phase 7)
+  getMyShift: async () => {
+    const { data } = await api.get('/shifts/mine');
+    return data;
+  },
+  openShift: async (payload) => {
+    const { data } = await api.post('/shifts/open', payload);
+    return data;
+  },
+  closeShift: async (payload) => {
+    const { data } = await api.post('/shifts/close', payload);
+    return data;
+  },
+  listShifts: async (params = {}) => {
+    const { data } = await api.get('/shifts', { params });
+    return data;
+  },
+  getShiftReport: async (id) => {
+    const { data } = await api.get(`/shifts/${id}`);
+    return data;
+  },
+  listShiftCashiers: async () => {
+    const { data } = await api.get('/shifts/cashiers');
+    return data;
+  },
+  refundCashPayment: async (paymentId, payload) => {
+    const { data } = await api.post(`/shifts/payments/${paymentId}/refund`, payload);
+    return data;
+  },
+
+  // Phase 8 — reservations, waitlist, loyalty
+  getPublicReservationAvailability: async (slug, params = {}) => {
+    const { data } = await api.get(`/public/${slug}/reservations/availability`, { params });
+    return data;
+  },
+  createPublicReservation: async (slug, payload) => {
+    const { data } = await api.post(`/public/${slug}/reservations`, payload);
+    return data;
+  },
+  joinPublicWaitlist: async (slug, payload) => {
+    const { data } = await api.post(`/public/${slug}/waitlist`, payload);
+    return data;
+  },
+  enrollLoyalty: async (slug, payload) => {
+    const { data } = await api.post(`/public/${slug}/loyalty/enroll`, payload);
+    return data;
+  },
+  lookupLoyalty: async (slug, payload) => {
+    const { data } = await api.post(`/public/${slug}/loyalty/lookup`, payload);
+    return data;
+  },
+  optOutLoyalty: async (slug, payload) => {
+    const { data } = await api.post(`/public/${slug}/loyalty/opt-out`, payload);
+    return data;
+  },
+  getReservationAvailability: async (params = {}) => {
+    const { data } = await api.get('/reservations/availability', { params });
+    return data;
+  },
+  getReservations: async (params = {}) => {
+    const { data } = await api.get('/reservations', { params });
+    return data;
+  },
+  createReservation: async (payload) => {
+    const { data } = await api.post('/reservations', payload);
+    return data;
+  },
+  rescheduleReservation: async (id, payload) => {
+    const { data } = await api.patch(`/reservations/${id}/reschedule`, payload);
+    return data;
+  },
+  updateReservationStatus: async (id, payload) => {
+    const { data } = await api.patch(`/reservations/${id}/status`, payload);
+    return data;
+  },
+  getWaitlist: async (params = {}) => {
+    const { data } = await api.get('/reservations/waitlist/queue', { params });
+    return data;
+  },
+  joinWaitlist: async (payload) => {
+    const { data } = await api.post('/reservations/waitlist', payload);
+    return data;
+  },
+  cancelWaitlist: async (id) => {
+    const { data } = await api.post(`/reservations/waitlist/${id}/cancel`);
+    return data;
+  },
+  seatParty: async (payload) => {
+    const { data } = await api.post('/reservations/seat', payload);
+    return data;
+  },
+  getLoyaltyMembers: async () => {
+    const { data } = await api.get('/loyalty/members');
+    return data;
+  },
+  getLoyaltyRules: async () => {
+    const { data } = await api.get('/loyalty/rules');
+    return data;
+  },
+  updateLoyaltyRules: async (payload) => {
+    const { data } = await api.put('/loyalty/rules', payload);
+    return data;
+  },
+  redeemLoyaltyPoints: async (tableId, payload) => {
+    const { data } = await api.post(`/loyalty/tables/${tableId}/redeem`, payload);
     return data;
   },
 };

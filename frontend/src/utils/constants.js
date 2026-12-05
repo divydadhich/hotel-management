@@ -48,6 +48,6 @@ export const ROLE_DASHBOARD_ROUTES = {
   [ROLES.OWNER]: '/dashboard',
   [ROLES.RECEPTIONIST]: '/receptionist',
   [ROLES.KITCHEN]: '/kitchen',
-  chef: '/kitchen', manager: '/orders', cashier: '/receptionist', waiter: '/receptionist',
+  chef: '/kitchen', manager: '/orders', cashier: '/floor', waiter: '/floor',
   accountant: '/dashboard', housekeeping: '/staff-account',
 };

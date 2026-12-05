@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Row, Col, Card, Typography, List, Tag, Button, Space } from 'antd';
+import { Row, Col, Card, List, Tag, Button, Space } from 'antd';
 import {
   DollarSign,
   ShoppingBag,
@@ -27,8 +27,6 @@ import tenantService from '../../services/tenant.service';
 import { formatCurrency } from '../../utils/formatters';
 import { InlineSpinner } from '../../components/common/Spinner';
 import toast from 'react-hot-toast';
-
-const { Title, Text } = Typography;
 
 const OwnerDashboard = () => {
   const navigate = useNavigate();
@@ -74,30 +72,28 @@ const OwnerDashboard = () => {
 
   return (
     <div className="space-y-6">
-      {/* Header bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white px-6 py-5 rounded-xl border border-slate-200/80 shadow-2xs">
-        <div>
-          <Title level={4} className="!mb-0.5 !font-bold !text-slate-900 !tracking-tight">
-            Executive Performance Overview
-          </Title>
-          <Text className="text-slate-500 text-xs block">
-            Real-time telemetry and revenue calculated directly from guest dining orders
-          </Text>
+      <div className="page-header">
+        <div className="min-w-0">
+          <h1 className="page-title">Operations overview</h1>
+          <p className="page-subtitle">
+            Live revenue and order activity from guest dining sessions.
+          </p>
         </div>
-        <Space size="small">
+        <Space size="small" wrap>
           <Button
-            icon={<RotateCw size={14} strokeWidth={2} />}
+            icon={<RotateCw size={14} strokeWidth={2} aria-hidden />}
             onClick={loadData}
-            className="rounded-lg font-medium text-xs h-9 px-3.5 border-slate-200 text-slate-700 hover:text-slate-900"
+            loading={loading}
           >
             Refresh
           </Button>
+          <Button onClick={() => navigate('/shift-reports')}>
+            Shift Reports
+          </Button>
           <Button
             type="primary"
-            icon={<QrCode size={14} strokeWidth={2} />}
+            icon={<QrCode size={14} strokeWidth={2} aria-hidden />}
             onClick={() => navigate('/tables')}
-            className="rounded-lg font-medium text-xs h-9 px-4 shadow-xs"
-            style={{ backgroundColor: '#386b58', borderColor: '#386b58' }}
           >
             Manage Tables & QR
           </Button>
@@ -111,7 +107,7 @@ const OwnerDashboard = () => {
             title="Today's Inflow"
             value={formatCurrency(stats.todayRevenue)}
             icon={<DollarSign size={18} strokeWidth={2.2} />}
-            color="#386b58"
+            loading={!data}
             change={stats.revenueChange}
             changeType={stats.revenueChange >= 0 ? 'up' : 'down'}
           />
@@ -121,7 +117,7 @@ const OwnerDashboard = () => {
             title="Total Revenue (Gross)"
             value={formatCurrency(stats.totalRevenue)}
             icon={<TrendingUp size={18} strokeWidth={2.2} />}
-            color="#059669"
+            loading={!data}
             subtitle="All verified orders"
           />
         </Col>
@@ -130,7 +126,7 @@ const OwnerDashboard = () => {
             title="Today's Orders"
             value={stats.todayOrders ?? 0}
             icon={<ShoppingBag size={18} strokeWidth={2.2} />}
-            color="#d97706"
+            loading={!data}
             subtitle={`${stats.totalOrders ?? 0} lifetime orders`}
           />
         </Col>
@@ -139,7 +135,7 @@ const OwnerDashboard = () => {
             title="Average Ticket Value"
             value={formatCurrency(stats.avgOrderValue)}
             icon={<DollarSign size={18} strokeWidth={2.2} />}
-            color="#2563eb"
+            loading={!data}
             subtitle="Per completed order"
           />
         </Col>
@@ -194,7 +190,7 @@ const OwnerDashboard = () => {
                 </div>
               </div>
             }
-            className="rounded-xl shadow-xs border border-slate-200/80 bg-white"
+            className="panel border-0"
           >
             {graphData.length === 0 ? (
               <div className="h-68 flex flex-col items-center justify-center text-slate-400 text-xs">
@@ -239,7 +235,7 @@ const OwnerDashboard = () => {
                 <span className="text-slate-400 text-xs font-normal">Ranked by aggregate order volume</span>
               </div>
             }
-            className="rounded-xl shadow-xs border border-slate-200/80 bg-white"
+            className="panel border-0"
           >
             {popularItems.length === 0 ? (
               <div className="h-68 flex items-center justify-center text-slate-400 text-xs">
@@ -287,7 +283,7 @@ const OwnerDashboard = () => {
             </Button>
           </div>
         }
-        className="rounded-xl shadow-xs border border-slate-200/80 bg-white"
+        className="panel border-0"
       >
         <List
           dataSource={recentOrders}

@@ -9,9 +9,6 @@ import {
   Form,
   Input,
   InputNumber,
-  Select,
-  Typography,
-  Space,
   Popconfirm,
   Divider,
 } from 'antd';
@@ -24,16 +21,27 @@ import {
   Trash2,
   Users,
   Eye,
-  CheckCircle2,
-  Clock,
+  ExternalLink,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import tenantService from '../../services/tenant.service';
 import EmptyState from '../../components/common/EmptyState';
+import { InlineSpinner } from '../../components/common/Spinner';
 import toast from 'react-hot-toast';
 
-const { Title, Text } = Typography;
-const { Option } = Select;
+/** Accept only http(s) guest menu URLs that look like /menu/:slug/table/:token */
+function getCustomerViewHref(table) {
+  const raw = typeof table?.qrCodeData === 'string' ? table.qrCodeData.trim() : '';
+  if (!raw) return null;
+  try {
+    const url = new URL(raw, window.location.origin);
+    if (!/^https?:$/.test(url.protocol)) return null;
+    if (!/^\/menu\/[^/]+\/table\/[^/]+\/?$/.test(url.pathname)) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
 
 const TableManagement = () => {
   const navigate = useNavigate();
@@ -145,36 +153,34 @@ const TableManagement = () => {
     cleaning: 'bg-blue-50 text-blue-700 border-blue-200/80',
   };
 
+  if (loading && tables.length === 0) {
+    return <InlineSpinner text="Loading tables..." />;
+  }
+
   return (
     <div className="space-y-6">
-      {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white px-6 py-5 rounded-xl border border-slate-200/80 shadow-2xs">
-        <div>
-          <Title level={4} className="!mb-0.5 !font-bold !text-slate-900 !tracking-tight">
-            Tables & Contactless QR Fleet
-          </Title>
-          <Text className="text-slate-500 text-xs block">
-            Provision unique QR tokens, print branded table tent cards, and manage live dining occupancy
-          </Text>
+      <div className="page-header">
+        <div className="min-w-0">
+          <h1 className="page-title">Tables & QR Codes</h1>
+          <p className="page-subtitle">
+            Provision unique QR tokens, print table cards, and open the guest ordering view for testing.
+          </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
-            icon={<Eye size={14} strokeWidth={2} />}
+            icon={<Eye size={14} strokeWidth={2} aria-hidden />}
             onClick={() => navigate('/demo/customer')}
-            className="rounded-lg font-medium text-xs h-9 px-3.5 border-slate-200 text-slate-700 hover:text-slate-900"
           >
             Preview Guest Menu
           </Button>
           <Button
             type="primary"
             disabled={!canEdit}
-            icon={<Plus size={14} strokeWidth={2} />}
+            icon={<Plus size={14} strokeWidth={2} aria-hidden />}
             onClick={() => {
               form.resetFields();
               setTableModalOpen(true);
             }}
-            className="rounded-lg font-medium text-xs h-9 px-4 shadow-xs"
-            style={{ backgroundColor: '#386b58', borderColor: '#386b58' }}
           >
             Add New Table
           </Button>
@@ -182,20 +188,21 @@ const TableManagement = () => {
       </div>
 
       {tables.length === 0 && !loading ? (
-        <Card className="rounded-xl border border-slate-200/80 bg-white">
+        <Card className="panel border-0">
           <EmptyState
             title="No dining tables created"
             description="Add your first table to automatically generate a cryptographic ordering QR code."
-            action={() => setTableModalOpen(true)}
+            action={canEdit ? () => setTableModalOpen(true) : undefined}
             actionText="Create Table"
             icon={QrCode}
+            retry={loadTables}
           />
         </Card>
       ) : (
         <Row gutter={[16, 16]}>
           {tables.map((table) => (
             <Col xs={24} sm={12} md={8} lg={6} key={table._id}>
-              <Card className="rounded-xl border border-slate-200/80 bg-white hover:border-slate-300 transition-all duration-200 shadow-2xs overflow-hidden">
+              <Card className="panel border-0 overflow-hidden">
                 <div className="p-4">
                   {/* Card Header */}
                   <div className="flex items-start justify-between mb-3">
@@ -203,26 +210,29 @@ const TableManagement = () => {
                       <span className="text-[10px] font-semibold tracking-wider uppercase text-slate-400 block mb-0.5">
                         {table.section || 'Dining Hall'}
                       </span>
-                      <h3 className="text-base font-bold text-slate-900 leading-none">
+                      <h3 className="text-base font-bold leading-none" style={{ color: 'var(--ink)' }}>
                         Table {table.number}
                       </h3>
                     </div>
                     <span
                       className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold border capitalize ${
-                        statusStyles[table.status] || 'bg-slate-100 text-slate-600 border-slate-200'
+                        statusStyles[table.status] || ''
                       }`}
+                      style={!statusStyles[table.status] ? { background: 'var(--page)', color: 'var(--muted)', borderColor: 'var(--line)' } : undefined}
                     >
                       {table.status?.replace('_', ' ')}
                     </span>
                   </div>
 
-                  {/* QR Image Preview */}
-                  <div
+                  <button
+                    type="button"
                     onClick={() => {
                       setSelectedTable(table);
                       setQrModalOpen(true);
                     }}
-                    className="cursor-pointer group relative my-3 p-3 bg-slate-50 border border-slate-100 rounded-lg flex flex-col items-center justify-center hover:bg-slate-100/70 transition-colors"
+                    className="cursor-pointer group relative my-3 p-3 w-full rounded-lg flex flex-col items-center justify-center transition-colors"
+                    style={{ background: 'var(--page)', border: '1px solid var(--line)' }}
+                    aria-label={`Open QR details for table ${table.number}`}
                   >
                     {table.qrCodeUrl ? (
                       <img
@@ -235,10 +245,10 @@ const TableManagement = () => {
                         <QrCode size={36} strokeWidth={1.5} />
                       </div>
                     )}
-                    <span className="text-[10px] text-slate-400 group-hover:text-slate-700 font-medium mt-1 flex items-center gap-1">
-                      <Eye size={11} strokeWidth={2} /> Click to expand
+                    <span className="text-[10px] font-medium mt-1 flex items-center gap-1" style={{ color: 'var(--muted)' }}>
+                      <Eye size={11} strokeWidth={2} aria-hidden /> View QR actions
                     </span>
-                  </div>
+                  </button>
 
                   {/* Metadata info */}
                   <div className="flex items-center justify-between text-xs text-slate-500 py-1.5 border-t border-slate-100">
@@ -330,7 +340,7 @@ const TableManagement = () => {
       {/* QR Details & Actions Modal */}
       <Modal
         title={
-          <span className="font-semibold text-slate-900 text-sm">
+          <span className="font-semibold text-sm" style={{ color: 'var(--ink)' }}>
             Table {selectedTable?.number} — Contactless QR Code
           </span>
         }
@@ -341,22 +351,40 @@ const TableManagement = () => {
       >
         {selectedTable && (
           <div className="py-2 text-center">
-            <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl inline-block my-2">
+            <div className="p-4 rounded-xl inline-block my-2" style={{ background: 'var(--page)', border: '1px solid var(--line)' }}>
               <img
                 src={selectedTable.qrCodeUrl}
                 alt={`Table ${selectedTable.number} QR`}
                 className="w-56 h-56 mx-auto object-contain"
               />
             </div>
-            <p className="text-xs text-slate-500 font-mono mt-1 break-all px-4">
-              {selectedTable.qrToken ? `Token: ${selectedTable.qrToken}` : ''}
+            <p className="text-xs font-mono mt-1 break-all px-4" style={{ color: 'var(--muted)' }}>
+              {selectedTable.token || selectedTable.qrToken
+                ? `Token: ${selectedTable.token || selectedTable.qrToken}`
+                : ''}
             </p>
 
             <Divider className="my-4" />
 
+            {getCustomerViewHref(selectedTable) && (
+              <div className="mb-3">
+                <Button
+                  block
+                  icon={<ExternalLink size={14} strokeWidth={2} aria-hidden />}
+                  href={getCustomerViewHref(selectedTable)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-lg text-xs font-medium h-10 touch-target"
+                  aria-label={`Open customer view for table ${selectedTable.number}`}
+                >
+                  Open customer view
+                </Button>
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-2 text-left mb-4">
               <Button
-                icon={<Download size={14} strokeWidth={2} />}
+                icon={<Download size={14} strokeWidth={2} aria-hidden />}
                 onClick={() => downloadQRPNG(selectedTable)}
                 className="rounded-lg text-xs font-medium h-9"
               >
@@ -364,10 +392,9 @@ const TableManagement = () => {
               </Button>
               <Button
                 type="primary"
-                icon={<Printer size={14} strokeWidth={2} />}
+                icon={<Printer size={14} strokeWidth={2} aria-hidden />}
                 onClick={() => printQR(selectedTable)}
                 className="rounded-lg text-xs font-medium h-9"
-                style={{ backgroundColor: '#386b58', borderColor: '#386b58' }}
               >
                 Print Standee Card
               </Button>

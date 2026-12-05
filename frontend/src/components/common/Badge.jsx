@@ -23,9 +23,14 @@ const StatusBadge = ({ status, text }) => {
     cleaning: 'purple',
   };
 
-  const label = text || (status ? status.replace(/_/g, ' ').toUpperCase() : '');
+  const label = text || (status ? status.replace(/_/g, ' ') : '');
   return (
-    <Tag color={colorMap[status] || 'default'} className="rounded-md font-medium text-xs px-2.5 py-0.5">
+    <Tag
+      color={colorMap[status] || 'default'}
+      className="rounded-md font-medium text-xs px-2.5 py-0.5 capitalize"
+      aria-label={`Status: ${label}`}
+    >
+      <span className="sr-only">Status: </span>
       {label}
     </Tag>
   );

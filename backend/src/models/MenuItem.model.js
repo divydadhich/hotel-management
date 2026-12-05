@@ -32,6 +32,7 @@ const menuItemSchema = new mongoose.Schema(
     spiceLevel: { type: String, enum: ['none', 'mild', 'medium', 'hot', 'extra_hot'], default: 'none' },
     calories: { type: Number },
     stockCount: { type: Number, default: null },
+    station: { type: String, enum: ['kitchen', 'barista'], default: 'kitchen', index: true },
   },
   { timestamps: true }
 );

@@ -46,6 +46,7 @@ const errorHandler = (err, req, res, next) => {
     success: false,
     message,
     ...(errors && { errors }),
+    ...(err.details && { details: err.details }),
     ...(process.env.NODE_ENV === 'development' && { stack: err.stack }),
   });
 };

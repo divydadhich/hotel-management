@@ -9,7 +9,14 @@ function parse(schema, value) {
 }
 const option = Joi.object({ name: Joi.string().max(100).required(), price: Joi.number().optional() });
 const order = Joi.object({
-  tenantId: id, tableId: id.required(), customerName: text(100), customerPhone: text(32),
+  tenantId: id,
+  fulfillment: Joi.string().valid('dine_in', 'takeaway').default('dine_in'),
+  tableId: id.when('fulfillment', {
+    is: 'takeaway',
+    then: Joi.forbidden(),
+    otherwise: id.required(),
+  }),
+  customerName: text(100), customerPhone: text(32),
   customerEmail: Joi.string().email().max(254).allow('', null), couponCode: text(64),
   paymentMethod: Joi.string().valid('online', 'cash', 'pay_at_counter').default('pay_at_counter'),
   idempotencyKey: Joi.string().min(8).max(100), notes: text(1000),

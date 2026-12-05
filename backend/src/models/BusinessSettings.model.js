@@ -35,6 +35,17 @@ const businessSettingsSchema = new mongoose.Schema(
     notificationEmail: String,
     lowStockThreshold: { type: Number, default: 5 },
     orderConfirmationSms: { type: Boolean, default: false },
+    /** Minutes a reserved table is held for a party (availability + holds). */
+    bookingDurationMinutes: { type: Number, default: 90, min: 30, max: 240 },
+    /** Slot grid for public availability (minutes). */
+    reservationSlotMinutes: { type: Number, default: 30, min: 15, max: 60 },
+    enableReservations: { type: Boolean, default: true },
+    enableWaitlist: { type: Boolean, default: true },
+    enableLoyalty: { type: Boolean, default: true },
+    /** Points awarded per 1 major currency unit of eligible settled spend. */
+    loyaltyEarnPointsPerUnit: { type: Number, default: 1, min: 0 },
+    /** Major currency units granted per redeemed point (e.g. 0.1 = ₹0.10 / point). */
+    loyaltyRedeemUnitPerPoint: { type: Number, default: 0.1, min: 0 },
   },
   { timestamps: true }
 );

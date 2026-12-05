@@ -1,10 +1,11 @@
 const { transaction, fail } = require('../utils/transaction');
-const mongoose = require('mongoose');
 const Recipe = require('../models/Recipe.model');
 const InventoryItem = require('../models/InventoryItem.model');
 const MenuItem = require('../models/MenuItem.model');
 const ApiResponse = require('../utils/apiResponse');
 const asyncHandler = require('../middleware/asyncHandler');
+const inventoryService = require('../services/inventory.service');
+const { unitsCompatible, convertUnitCost } = require('../utils/units');
 
 // Get all recipes for the tenant
 const getRecipes = asyncHandler(async (req, res) => {
@@ -68,9 +69,18 @@ const upsertRecipe = asyncHandler(async (req, res) => {
     const enriched = [];
     for (const ing of ingredients) {
       const item = await InventoryItem.findOne({ _id: ing.inventoryItemId, tenantId: req.tenantId, isActive: true });
-      if (!item || !(Number(ing.quantity) > 0) || (ing.unit && ing.unit !== item.unit)) fail(422, 'Invalid ingredient quantity or stock unit');
-      enriched.push({ inventoryItemId: item._id, name: item.name, quantity: ing.quantity,
-        unit: item.unit, costPerUnit: item.averageCost || item.purchaseCost });
+      const unit = ing.unit || item?.unit;
+      if (!item || !(Number(ing.quantity) > 0) || (unit !== item.unit && !unitsCompatible(unit, item.unit))) {
+        fail(422, 'Invalid ingredient quantity or stock unit');
+      }
+      const costPerUnit = convertUnitCost(item.averageCost || item.purchaseCost || 0, item.unit, unit);
+      enriched.push({
+        inventoryItemId: item._id,
+        name: item.name,
+        quantity: ing.quantity,
+        unit,
+        costPerUnit,
+      });
     }
     const filter = { tenantId: req.tenantId, menuItemId };
     const last = await Recipe.findOne(filter).sort({ version: -1 });
@@ -92,70 +102,16 @@ const deleteRecipe = asyncHandler(async (req, res) => {
   return ApiResponse.success(res, null, 'Recipe deactivated');
 });
 
-// Get food cost analysis across all recipes
+// Get food cost analysis across all recipes (live WAC + incomplete-data flags)
 const getFoodCostAnalysis = asyncHandler(async (req, res) => {
-  const tenantObjectId = new mongoose.Types.ObjectId(req.tenantId);
-
-  const recipes = await Recipe.find({ tenantId: tenantObjectId, isActive: true })
-    .populate({ path: 'menuItemId', select: 'name price discountedPrice image categoryId', match: { tenantId: req.tenantId } })
-    .lean();
-
-  const analysis = recipes
-    .filter((r) => r.menuItemId) // skip if menu item was deleted
-    .map((r) => {
-      const sellingPrice = r.menuItemId.discountedPrice || r.menuItemId.price;
-      const costPerServing = r.costPerServing || 0;
-      const grossProfit = sellingPrice - costPerServing;
-      const marginPercent = sellingPrice > 0 ? Math.round((grossProfit / sellingPrice) * 10000) / 100 : 0;
-
-      return {
-        menuItemId: r.menuItemId._id,
-        menuItemName: r.menuItemId.name,
-        image: r.menuItemId.image,
-        sellingPrice,
-        ingredientCost: r.totalIngredientCost,
-        costPerServing,
-        servings: r.servings,
-        grossProfit: Math.round(grossProfit * 100) / 100,
-        marginPercent,
-        ingredientCount: r.ingredients.length,
-      };
-    })
-    .sort((a, b) => a.marginPercent - b.marginPercent); // lowest margin first
-
-  const avgMargin = analysis.length > 0
-    ? Math.round(analysis.reduce((s, a) => s + a.marginPercent, 0) / analysis.length * 100) / 100
-    : 0;
-
-  return ApiResponse.success(res, {
-    items: analysis,
-    summary: {
-      totalRecipes: analysis.length,
-      averageMargin: avgMargin,
-      lowestMarginItem: analysis[0] || null,
-      highestMarginItem: analysis[analysis.length - 1] || null,
-    },
-  }, 'Food cost analysis');
+  const analysis = await inventoryService.analyzeFoodCosts(req.tenantId);
+  return ApiResponse.success(res, analysis, 'Food cost analysis');
 });
 
 // Recalculate all recipe costs (after inventory price changes)
 const recalculateAllCosts = asyncHandler(async (req, res) => {
-  const recipes = await Recipe.find({ tenantId: req.tenantId, isActive: true });
-  let updated = 0;
-
-  for (const recipe of recipes) {
-    for (const ing of recipe.ingredients) {
-      const invItem = await InventoryItem.findOne({ _id: ing.inventoryItemId, tenantId: req.tenantId }).lean();
-      if (invItem) {
-        ing.costPerUnit = invItem.averageCost || invItem.purchaseCost || 0;
-      }
-    }
-    recipe.recalculateCosts();
-    await recipe.save();
-    updated++;
-  }
-
-  return ApiResponse.success(res, { updated }, `${updated} recipe costs recalculated`);
+  const { updated, impacts } = await inventoryService.refreshRecipeCosts(req.tenantId);
+  return ApiResponse.success(res, { updated, marginImpact: impacts }, 'Recipe costs recalculated');
 });
 
 module.exports = {

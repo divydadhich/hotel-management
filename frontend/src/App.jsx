@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { SocketProvider } from './context/SocketContext';
-import { ThemeProvider } from './context/ThemeContext';
 import { fetchCurrentUser, restoreStaffSession } from './store/slices/authSlice';
 import AppRoutes from './routes/index';
 import { FullPageSpinner } from './components/common/Spinner';
@@ -19,11 +18,9 @@ function App() {
 
   return (
     <ErrorBoundary>
-      <ThemeProvider>
-        <SocketProvider>
-          {isRestoring ? <FullPageSpinner /> : <AppRoutes />}
-        </SocketProvider>
-      </ThemeProvider>
+      <SocketProvider>
+        {isRestoring ? <FullPageSpinner /> : <AppRoutes />}
+      </SocketProvider>
     </ErrorBoundary>
   );
 }

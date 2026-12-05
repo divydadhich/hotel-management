@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Row, Col, Typography, Button, Space } from 'antd';
+import { useEffect, useMemo, useState } from 'react';
+import { Row, Col, Button, Segmented } from 'antd';
 import {
   ChefHat,
   Clock,
@@ -7,13 +7,13 @@ import {
   CheckCircle2,
   AlertTriangle,
   Flame,
+  Coffee,
 } from 'lucide-react';
 import useSocket from '../../hooks/useSocket';
 import tenantService from '../../services/tenant.service';
 import EmptyState from '../../components/common/EmptyState';
+import { InlineSpinner } from '../../components/common/Spinner';
 import toast from 'react-hot-toast';
-
-const { Title, Text } = Typography;
 
 const formatElapsed = (createdAt) => {
   const mins = Math.floor((Date.now() - new Date(createdAt).getTime()) / 60000);
@@ -25,6 +25,7 @@ const KitchenDashboard = () => {
   const { onEvent, connected } = useSocket();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [station, setStation] = useState('all');
 
   const loadKitchenOrders = async () => {
     setLoading(true);
@@ -39,20 +40,20 @@ const KitchenDashboard = () => {
 
   useEffect(() => {
     loadKitchenOrders();
-    const interval = setInterval(() => {
-      loadKitchenOrders();
-    }, 60000);
+    const interval = setInterval(loadKitchenOrders, 60000);
     return () => clearInterval(interval);
   }, [connected]);
 
-  // Real-time socket updates for kitchen
   useEffect(() => {
     const cleanupNew = onEvent('kitchen:new_order', ({ order }) => {
       toast.custom(
         () => (
-          <div className="bg-slate-900 text-white font-medium p-3.5 rounded-xl shadow-xl border border-slate-700 flex items-center gap-3 text-xs">
-            <ChefHat size={18} className="text-amber-400" />
-            <span>Incoming Kitchen Ticket: #{order.orderNumber}</span>
+          <div className="panel p-3.5 flex items-center gap-3 text-xs font-medium">
+            <ChefHat size={18} style={{ color: 'var(--warning)' }} />
+            <span>
+              New ticket: {order.pickupToken || `#${order.orderNumber}`}
+              {order.fulfillment === 'takeaway' ? ' · Takeaway' : ` · round ${order.roundNumber || 1}`}
+            </span>
           </div>
         ),
         { duration: 8000 }
@@ -67,204 +68,191 @@ const KitchenDashboard = () => {
     });
 
     return () => {
-      if (cleanupNew) cleanupNew();
-      if (cleanupUpdate) cleanupUpdate();
+      cleanupNew?.();
+      cleanupUpdate?.();
     };
   }, [onEvent]);
 
-  const handleUpdateStatus = async (orderId, status) => {
+  const tickets = useMemo(() => {
+    const rows = [];
+    for (const order of orders) {
+      const lines = (order.items || [])
+        .map((item, index) => ({
+          ...item,
+          lineId: item.lineId || `legacy-${order._id}-${index}`,
+          station: item.station || 'kitchen',
+          prepStatus: item.prepStatus || (['preparing', 'ready', 'served'].includes(order.status)
+            ? order.status === 'preparing' ? 'preparing' : order.status === 'ready' ? 'ready' : order.status === 'served' ? 'served' : 'queued'
+            : 'queued'),
+        }))
+        .filter((item) => item.prepStatus !== 'voided')
+        .filter((item) => station === 'all' || item.station === station);
+      if (!lines.length) continue;
+      rows.push({ order, lines });
+    }
+    return rows;
+  }, [orders, station]);
+
+  const toPrepare = tickets
+    .map(({ order, lines }) => ({
+      order,
+      lines: lines.filter((l) => l.prepStatus === 'queued' || (['pending', 'accepted'].includes(order.status) && l.prepStatus === 'queued')),
+    }))
+    .filter((t) => t.lines.length);
+
+  const onStove = tickets
+    .map(({ order, lines }) => ({ order, lines: lines.filter((l) => l.prepStatus === 'preparing') }))
+    .filter((t) => t.lines.length);
+
+  const ready = tickets
+    .map(({ order, lines }) => ({ order, lines: lines.filter((l) => l.prepStatus === 'ready') }))
+    .filter((t) => t.lines.length);
+
+  const advanceLine = async (orderId, lineId, prepStatus) => {
     try {
-      await tenantService.updateOrderStatus(orderId, { status });
-      toast.success(`Ticket marked as ${status.toUpperCase()}`);
-      setOrders((prev) => prev.map((o) => (o._id === orderId ? { ...o, status } : o)));
-    } catch {
-      toast.error('Failed to update ticket');
+      if (String(lineId).startsWith('legacy-')) {
+        // Legacy tickets without lineId: fall back to order-level transition
+        const map = { preparing: 'preparing', ready: 'ready', served: 'served' };
+        await tenantService.updateOrderStatus(orderId, { status: map[prepStatus] });
+      } else {
+        await tenantService.updateLinePrep(orderId, lineId, { prepStatus });
+      }
+      toast.success(`Marked ${prepStatus}`);
+      loadKitchenOrders();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Update failed');
     }
   };
 
-  const incomingOrders = orders.filter((o) => ['pending', 'accepted'].includes(o.status));
-  const preparingOrders = orders.filter((o) => o.status === 'preparing');
-  const readyOrders = orders.filter((o) => o.status === 'ready');
-
-  const renderKitchenTicket = (order, borderClass, actionBtn) => {
+  const renderTicket = (order, lines, nextStatus, actionLabel) => {
     const elapsedMinutes = Math.floor((Date.now() - new Date(order.createdAt).getTime()) / 60000);
     const isDelayed = elapsedMinutes >= 20;
-
     return (
-      <div
-        key={order._id}
-        className={`rounded-xl border p-4 bg-white shadow-2xs mb-3.5 transition-all ${borderClass}`}
-      >
-        <div className="flex items-start justify-between border-b border-slate-100 pb-2.5 mb-3">
+      <div key={`${order._id}-${lines.map((l) => l.lineId).join('-')}`} className="panel p-4 mb-3.5">
+        <div className="flex items-start justify-between pb-2.5 mb-3" style={{ borderBottom: '1px solid var(--line)' }}>
           <div>
-            <div className="flex items-center gap-2">
-              <span className="font-mono font-bold text-lg text-slate-900 tracking-tight leading-none">
-                {order.orderNumber}
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="font-mono font-bold text-lg" style={{ color: 'var(--ink)' }}>
+                {order.pickupToken || order.orderNumber}
               </span>
-              <span className="bg-slate-100 text-slate-800 font-semibold px-2 py-0.5 rounded text-xs border border-slate-200/60">
-                {order.table?.number ? `Table ${order.table.number}` : 'Takeaway'}
+              <span className="text-xs font-semibold px-2 py-0.5 rounded border" style={{ borderColor: 'var(--line)' }}>
+                {order.fulfillment === 'takeaway' || order.source === 'takeaway'
+                  ? `Takeaway · ${order.pickupToken || order.orderNumber}`
+                  : `Table ${order.table?.number || '—'} · Round ${order.roundNumber || 1}`}
               </span>
             </div>
-            <p className="text-slate-400 text-[11px] mt-1 font-mono">
-              Guest: {order.customerName || 'Walk-in'}
+            <p className="text-[11px] mt-1 font-mono" style={{ color: 'var(--muted)' }}>
+              {order.fulfillment === 'takeaway' ? 'takeaway' : (order.source || 'order')}
+              {' · '}
+              {order.customerName || 'Guest'}
+              {order.pickupToken ? ` · ${order.orderNumber}` : ''}
             </p>
           </div>
-          <div className="text-right">
-            <span
-              className={`inline-flex items-center gap-1 font-mono text-xs px-2 py-0.5 rounded font-semibold ${
-                isDelayed
-                  ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                  : 'bg-slate-100 text-slate-600'
-              }`}
-            >
-              <Clock size={12} strokeWidth={2} />
-              <span>{formatElapsed(order.createdAt)}</span>
-            </span>
-          </div>
+          <span
+            className="inline-flex items-center gap-1 font-mono text-xs px-2 py-0.5 rounded font-semibold"
+            style={{
+              background: isDelayed ? 'color-mix(in srgb, var(--danger) 12%, transparent)' : 'var(--page)',
+              color: isDelayed ? 'var(--danger)' : 'var(--muted)',
+            }}
+          >
+            <Clock size={12} aria-hidden />
+            {formatElapsed(order.createdAt)}
+          </span>
         </div>
 
-        {/* Ordered Items with Special Notes */}
         <div className="space-y-2 mb-4">
-          {order.items?.map((it, idx) => (
-            <div key={idx} className="bg-slate-50 p-2.5 rounded-lg border border-slate-100">
-              <div className="flex justify-between items-start text-xs font-semibold text-slate-900">
-                <span className="flex-1">
-                  <span className="font-mono text-slate-600 mr-1.5">{it.quantity}×</span>
-                  <span>{[it.name, it.variant?.name, ...(it.addons || []).map(x => x.name)].filter(Boolean).join(' · ')}</span>
+          {lines.map((it) => (
+            <div key={it.lineId} className="p-2.5 rounded-lg border" style={{ background: 'var(--page)', borderColor: 'var(--line)' }}>
+              <div className="flex justify-between items-start gap-2 text-xs font-semibold" style={{ color: 'var(--ink)' }}>
+                <span>
+                  <span className="font-mono mr-1.5" style={{ color: 'var(--muted)' }}>{it.quantity}×</span>
+                  {[it.name, it.variant?.name, ...(it.addons || []).map((x) => x.name)].filter(Boolean).join(' · ')}
                 </span>
-                {it.variant?.name && (
-                  <span className="text-[10px] text-slate-400 uppercase ml-2">[{it.variant.name}]</span>
-                )}
+                <span className="text-[10px] uppercase" style={{ color: 'var(--muted)' }}>{it.station || 'kitchen'}</span>
               </div>
               {it.specialInstructions && (
-                <div className="mt-1 pt-1 border-t border-slate-200/60 flex items-start gap-1 text-amber-700 text-[11px] font-medium">
-                  <AlertTriangle size={12} className="flex-shrink-0 mt-0.5" />
+                <div className="mt-1 pt-1 flex items-start gap-1 text-[11px] font-medium" style={{ borderTop: '1px solid var(--line)', color: 'var(--warning)' }}>
+                  <AlertTriangle size={12} className="flex-shrink-0 mt-0.5" aria-hidden />
                   <span>{it.specialInstructions}</span>
                 </div>
               )}
+              <Button
+                type="primary"
+                block
+                className="mt-2 touch-target h-11"
+                onClick={() => advanceLine(order._id, it.lineId, nextStatus)}
+              >
+                {actionLabel}
+              </Button>
             </div>
           ))}
         </div>
-
-        {/* Ticket Action Button */}
-        <div>{actionBtn}</div>
       </div>
     );
   };
 
+  if (loading && !orders.length) return <InlineSpinner text="Loading kitchen queue..." />;
+
+  const columnStyle = {
+    background: 'var(--page)',
+    border: '1px solid var(--line)',
+    minHeight: 480,
+  };
+
   return (
     <div className="space-y-6">
-      {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white px-6 py-5 rounded-xl border border-slate-200/80 shadow-2xs">
-        <div>
-          <Title level={4} className="!mb-0.5 !font-bold !text-slate-900 !tracking-tight">
-            Kitchen Display System (KDS)
-          </Title>
-          <Text className="text-slate-500 text-xs block">
-            High-contrast chef ticketing console with live preparation timers and instant status progression
-          </Text>
+      <div className="page-header">
+        <div className="min-w-0">
+          <h1 className="page-title">Kitchen display</h1>
+          <p className="page-subtitle">
+            New rounds send only new items. Filter by station; advance each line once.
+          </p>
         </div>
-        <Button
-          icon={<RotateCw size={14} strokeWidth={2} />}
-          onClick={loadKitchenOrders}
-          className="rounded-lg text-xs h-9 px-3.5 border-slate-200 text-slate-700"
-        >
-          Refresh Queue
-        </Button>
+        <div className="flex flex-wrap gap-2 items-center">
+          <Segmented
+            value={station}
+            onChange={setStation}
+            options={[
+              { label: 'All', value: 'all' },
+              { label: <span className="inline-flex items-center gap-1"><Flame size={12} /> Kitchen</span>, value: 'kitchen' },
+              { label: <span className="inline-flex items-center gap-1"><Coffee size={12} /> Barista</span>, value: 'barista' },
+            ]}
+          />
+          <Button icon={<RotateCw size={14} aria-hidden />} onClick={loadKitchenOrders} loading={loading} className="touch-target">
+            Refresh
+          </Button>
+        </div>
       </div>
 
-      {/* 3-Column KDS Board */}
       <Row gutter={[16, 16]}>
-        {/* Column 1: Incoming */}
         <Col xs={24} md={8}>
-          <div className="bg-slate-100/70 p-3.5 rounded-xl border border-slate-200/70 min-h-[500px]">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200/80 mb-3.5">
-              <span className="font-bold text-xs uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-                <Flame size={14} className="text-amber-600" />
-                <span>To Prepare ({incomingOrders.length})</span>
-              </span>
+          <div className="p-3.5 rounded-xl" style={columnStyle}>
+            <div className="flex items-center gap-1.5 pb-3 mb-3.5 font-bold text-xs uppercase tracking-wider" style={{ borderBottom: '1px solid var(--line)', color: 'var(--ink)' }}>
+              <Flame size={14} style={{ color: 'var(--warning)' }} aria-hidden /> To prepare ({toPrepare.length})
             </div>
-
-            {incomingOrders.length === 0 ? (
-              <EmptyState title="No orders to prepare" description="New orders will appear here automatically." icon={ChefHat} />
-            ) : (
-              incomingOrders.map((o) =>
-                renderKitchenTicket(
-                  o,
-                  'border-amber-200 bg-amber-50/15',
-                  <Button
-                    type="primary"
-                    block
-                    onClick={() => handleUpdateStatus(o._id, 'preparing')}
-                    className="rounded-lg text-xs font-semibold h-9 shadow-xs"
-                    style={{ backgroundColor: '#386b58', borderColor: '#386b58' }}
-                  >
-                    Start Cooking
-                  </Button>
-                )
-              )
-            )}
+            {!toPrepare.length ? (
+              <EmptyState title="No tickets" description="New rounds appear here." icon={ChefHat} retry={loadKitchenOrders} />
+            ) : toPrepare.map(({ order, lines }) => renderTicket(order, lines, 'preparing', 'Start'))}
           </div>
         </Col>
-
-        {/* Column 2: In Cooking */}
         <Col xs={24} md={8}>
-          <div className="bg-slate-100/70 p-3.5 rounded-xl border border-slate-200/70 min-h-[500px]">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200/80 mb-3.5">
-              <span className="font-bold text-xs uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-                <Clock size={14} className="text-blue-600" />
-                <span>On The Stove ({preparingOrders.length})</span>
-              </span>
+          <div className="p-3.5 rounded-xl" style={columnStyle}>
+            <div className="flex items-center gap-1.5 pb-3 mb-3.5 font-bold text-xs uppercase tracking-wider" style={{ borderBottom: '1px solid var(--line)', color: 'var(--ink)' }}>
+              <Clock size={14} style={{ color: 'var(--info)' }} aria-hidden /> Preparing ({onStove.length})
             </div>
-
-            {preparingOrders.length === 0 ? (
-              <EmptyState title="Kitchen clear" description="Dishes currently cooking will appear here." icon={Clock} />
-            ) : (
-              preparingOrders.map((o) =>
-                renderKitchenTicket(
-                  o,
-                  'border-blue-200 bg-blue-50/15',
-                  <Button
-                    type="primary"
-                    block
-                    onClick={() => handleUpdateStatus(o._id, 'ready')}
-                    className="rounded-lg text-xs font-semibold h-9 bg-emerald-600 border-emerald-600 shadow-xs"
-                  >
-                    Mark Ready for Pickup
-                  </Button>
-                )
-              )
-            )}
+            {!onStove.length ? (
+              <EmptyState title="Clear" description="Lines being prepared appear here." icon={Clock} />
+            ) : onStove.map(({ order, lines }) => renderTicket(order, lines, 'ready', 'Mark ready'))}
           </div>
         </Col>
-
-        {/* Column 3: Ready */}
         <Col xs={24} md={8}>
-          <div className="bg-slate-100/70 p-3.5 rounded-xl border border-slate-200/70 min-h-[500px]">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200/80 mb-3.5">
-              <span className="font-bold text-xs uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-                <CheckCircle2 size={14} className="text-emerald-600" />
-                <span>Ready for Waiter ({readyOrders.length})</span>
-              </span>
+          <div className="p-3.5 rounded-xl" style={columnStyle}>
+            <div className="flex items-center gap-1.5 pb-3 mb-3.5 font-bold text-xs uppercase tracking-wider" style={{ borderBottom: '1px solid var(--line)', color: 'var(--ink)' }}>
+              <CheckCircle2 size={14} style={{ color: 'var(--success)' }} aria-hidden /> Ready ({ready.length})
             </div>
-
-            {readyOrders.length === 0 ? (
-              <EmptyState title="No orders waiting" description="Plated dishes awaiting server pickup." icon={CheckCircle2} />
-            ) : (
-              readyOrders.map((o) =>
-                renderKitchenTicket(
-                  o,
-                  'border-emerald-200 bg-emerald-50/20',
-                  <Button
-                    block
-                    onClick={() => handleUpdateStatus(o._id, 'served')}
-                    className="rounded-lg text-xs font-semibold h-9 text-emerald-800 border-emerald-300 hover:bg-emerald-50"
-                  >
-                    Confirm Plated & Served
-                  </Button>
-                )
-              )
-            )}
+            {!ready.length ? (
+              <EmptyState title="Nothing waiting" description="Ready lines await pickup." icon={CheckCircle2} />
+            ) : ready.map(({ order, lines }) => renderTicket(order, lines, 'served', 'Confirm served'))}
           </div>
         </Col>
       </Row>

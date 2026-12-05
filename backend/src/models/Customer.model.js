@@ -10,8 +10,22 @@ const customerSchema = new mongoose.Schema(
     totalSpent: { type: Number, default: 0 },
     lastOrderAt: Date,
     notes: String,
+    /** Opt-in loyalty — phone alone never unlocks history; guestAccessToken required. */
+    loyaltyOptIn: { type: Boolean, default: false },
+    loyaltyOptInAt: Date,
+    loyaltyOptOutAt: Date,
+    pointsBalance: { type: Number, default: 0, min: 0 },
+    visitCount: { type: Number, default: 0, min: 0 },
+    lastVisitAt: Date,
+    eligibleSpend: { type: Number, default: 0, min: 0 },
+    guestAccessToken: { type: String, select: false },
   },
   { timestamps: true }
+);
+
+customerSchema.index(
+  { tenantId: 1, guestAccessToken: 1 },
+  { unique: true, partialFilterExpression: { guestAccessToken: { $type: 'string' } } }
 );
 
 customerSchema.index({ phone: 1, tenantId: 1 }, { unique: true, partialFilterExpression: { phone: { $type: 'string' } } });

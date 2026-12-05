@@ -28,6 +28,11 @@ router.delete('/items/:id', ctrl.deleteItem);
 // Stock adjustments
 router.post('/items/:id/adjust', ctrl.adjustStock);
 
+// Phase 6 — supplier purchases & wastage
+router.post('/purchases', ctrl.recordPurchase);
+router.get('/purchases', ctrl.listPurchases);
+router.post('/wastage', ctrl.recordWastage);
+
 // Transaction log
 router.get('/transactions', ctrl.getTransactions);
 

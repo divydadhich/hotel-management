@@ -95,43 +95,76 @@ async function creditGuest(order) {
   if (identity) await Customer.updateOne({ tenantId: order.tenantId, ...identity }, { $inc: { totalSpent: order.grandTotal } });
 }
 async function settle(attemptId, capture, webhook = false) {
-  return transaction(async () => {
+  const order = await transaction(async () => {
     const attempt = await Payment.findById(attemptId);
     if (!attempt) fail(404, 'Payment attempt unavailable');
     verifyCapture(capture, attempt);
-    const order = await Order.findOne({ _id: attempt.orderId, tenantId: attempt.tenantId });
-    if (!order || order.grandTotal !== attempt.amount || (order.currency || 'INR') !== attempt.currency) fail(409, 'Order totals do not match');
-    if (attempt.status === 'captured' && attempt.gatewayPaymentId === capture.id && order.paymentStatus === 'paid') {
+    const paid = await Order.findOne({ _id: attempt.orderId, tenantId: attempt.tenantId });
+    if (!paid || paid.grandTotal !== attempt.amount || (paid.currency || 'INR') !== attempt.currency) fail(409, 'Order totals do not match');
+    if (attempt.status === 'captured' && attempt.gatewayPaymentId === capture.id && paid.paymentStatus === 'paid') {
       if (webhook && !attempt.webhookVerified) { attempt.webhookVerified = true; await attempt.save(); }
-      return order;
+      return paid;
     }
-    if (attempt.status !== 'pending' || order.paymentStatus !== 'pending') fail(409, 'Payment requires reconciliation');
+    if (attempt.status !== 'pending' || paid.paymentStatus !== 'pending') fail(409, 'Payment requires reconciliation');
     attempt.status = 'captured';
     attempt.gatewayPaymentId = capture.id;
     attempt.webhookVerified = webhook;
     await attempt.save();
-    order.paymentStatus = 'paid';
-    if (order.status === 'pending') order.status = 'accepted';
-    await order.save();
-    await creditGuest(order);
-    await events.record(order, 'updated', null, 'payment.captured');
-    return order;
+    paid.paymentStatus = 'paid';
+    if (paid.status === 'pending') paid.status = 'accepted';
+    await paid.save();
+    await creditGuest(paid);
+    await events.record(paid, 'updated', null, 'payment.captured');
+    return paid;
   });
+  try {
+    if (order.fulfillment === 'takeaway') {
+      await require('./loyalty.service').recordTakeawayVisit(order.tenantId, order);
+    }
+  } catch (err) {
+    console.error('loyalty.recordTakeawayVisit', err.message);
+  }
+  return order;
 }
 async function collectCash(tenantId, orderId, actor) {
-  return transaction(async () => {
-    const order = await Order.findOne({ tenantId, _id: orderId });
-    if (!order) fail(404, 'Order not found');
-    if (!['cash', 'pay_at_counter'].includes(order.paymentMethod) || ['rejected', 'cancelled'].includes(order.status)) fail(409, 'Cash collection unavailable');
-    if (order.paymentStatus === 'paid') return order;
-    if (order.paymentStatus !== 'pending') fail(409, 'Order requires reconciliation');
-    await Payment.create({ tenantId, orderId, amount: order.grandTotal, currency: order.currency || 'INR',
-      gateway: 'cash', status: 'captured', method: 'cash', metadata: { collectedBy: actor } });
-    order.paymentStatus = 'paid';
-    await order.save();
-    await creditGuest(order);
-    await events.record(order, 'updated', actor, 'payment.cash');
-    return order;
+  const shift = require('./shift.service');
+  const order = await transaction(async () => {
+    const row = await Order.findOne({ tenantId, _id: orderId });
+    if (!row) fail(404, 'Order not found');
+    if (!['cash', 'pay_at_counter'].includes(row.paymentMethod) || ['rejected', 'cancelled'].includes(row.status)) fail(409, 'Cash collection unavailable');
+    if (row.paymentStatus === 'paid') return row;
+    if (row.paymentStatus !== 'pending') fail(409, 'Order requires reconciliation');
+    const shiftId = await shift.activeShiftIdForActor(tenantId, actor);
+    await Payment.create({
+      tenantId,
+      orderId,
+      sessionId: row.sessionId || undefined,
+      shiftId: shiftId || undefined,
+      amount: row.grandTotal,
+      currency: row.currency || 'INR',
+      gateway: 'cash',
+      status: 'captured',
+      method: 'cash',
+      collectedBy: actor,
+      metadata: { collectedBy: actor },
+    });
+    row.paymentStatus = 'paid';
+    await row.save();
+    await creditGuest(row);
+    await events.record(row, 'updated', actor, 'payment.cash');
+    require('../sockets/orderSocket').emitShiftTotalsChanged(tenantId, {
+      shiftId,
+      reason: 'cash_collect',
+    });
+    return row;
   });
+  try {
+    if (order.fulfillment === 'takeaway') {
+      await require('./loyalty.service').recordTakeawayVisit(tenantId, order);
+    }
+  } catch (err) {
+    console.error('loyalty.recordTakeawayVisit', err.message);
+  }
+  return order;
 }
 module.exports = { onlineEnabled, validSignature, amountMinor, verifyCapture, checkout, gateway, settle, collectCash };

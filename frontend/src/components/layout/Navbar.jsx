@@ -1,4 +1,4 @@
-import { Avatar, Badge, Button, Dropdown, Space, Typography } from 'antd';
+import { Avatar, Badge, Dropdown, Space, Typography } from 'antd';
 import {
   PanelLeftClose,
   PanelLeft,
@@ -10,19 +10,19 @@ import {
 } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import { toggleSidebar } from '../../store/slices/uiSlice';
+import { toggleSidebar, markNotificationsRead } from '../../store/slices/uiSlice';
 import { logoutUser } from '../../store/slices/authSlice';
 import { getInitials } from '../../utils/formatters';
+import ThemeToggle from '../common/ThemeToggle';
 import toast from 'react-hot-toast';
 
 const { Text } = Typography;
 
-const Navbar = ({ onMenuClick }) => {
+const Navbar = ({ onMenuClick, menuButtonRef }) => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const { sidebarCollapsed } = useSelector((state) => state.ui);
+  const { sidebarCollapsed, notifications } = useSelector((state) => state.ui);
   const { user } = useSelector((state) => state.auth);
-  const { notifications } = useSelector((state) => state.ui);
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   const handleLogout = async () => {
@@ -36,14 +36,14 @@ const Navbar = ({ onMenuClick }) => {
     {
       key: 'profile',
       icon: <Settings size={15} strokeWidth={2} />,
-      label: <span className="text-xs font-medium text-slate-700">{user?.role === 'owner' ? 'Property settings' : 'My account'}</span>,
+      label: user?.role === 'owner' ? 'Property settings' : 'My account',
       onClick: () => navigate(user?.role === 'owner' ? '/profile' : '/staff-account'),
     },
     { type: 'divider' },
     {
       key: 'logout',
-      icon: <LogOut size={15} strokeWidth={2} className="text-rose-500" />,
-      label: <span className="text-xs font-semibold text-rose-600">Sign Out</span>,
+      icon: <LogOut size={15} strokeWidth={2} />,
+      label: 'Sign Out',
       danger: true,
       onClick: handleLogout,
     },
@@ -54,15 +54,22 @@ const Navbar = ({ onMenuClick }) => {
     owner: 'Property Owner',
     receptionist: 'Reception & Front Desk',
     kitchen: 'Kitchen Operations',
+    chef: 'Kitchen Chef',
+    cashier: 'Cash Desk',
+    waiter: 'Table Service',
+    manager: 'Operations Manager',
+    accountant: 'Revenue',
+    housekeeping: 'Housekeeping',
   };
 
   return (
-    <header className="dashboard-navbar flex items-center justify-between px-5 sm:px-6 bg-white/95 backdrop-blur-md border-b border-slate-100 sticky top-0 z-40 h-16 transition-all">
-      {/* Left controls */}
-      <div className="flex items-center gap-3 sm:gap-4">
+    <header className="dashboard-navbar sticky top-0 z-40 flex items-center justify-between px-4 sm:px-6">
+      <div className="flex items-center gap-3 min-w-0">
         <button
+          ref={menuButtonRef}
           type="button"
-          aria-label="Toggle navigation drawer"
+          aria-label="Toggle navigation"
+          className="theme-toggle flex-shrink-0"
           onClick={() => {
             if (window.matchMedia('(max-width: 767px)').matches) {
               onMenuClick?.();
@@ -70,53 +77,62 @@ const Navbar = ({ onMenuClick }) => {
               dispatch(toggleSidebar());
             }
           }}
-          className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100/80 transition-colors border border-slate-200/60"
         >
-          <span className="hidden sm:inline-flex">
+          <span className="hidden sm:inline-flex desktop-nav-toggle" aria-hidden>
             {sidebarCollapsed ? <PanelLeft size={18} strokeWidth={2} /> : <PanelLeftClose size={18} strokeWidth={2} />}
           </span>
-          <span className="inline-flex sm:hidden">
+          <span className="inline-flex sm:hidden mobile-nav-toggle" aria-hidden>
             <Menu size={18} strokeWidth={2} />
           </span>
         </button>
 
-        <div className="flex items-center gap-2">
-          <div className="hidden sm:flex items-center justify-center w-7 h-7 rounded-lg bg-slate-100 text-slate-600">
-            <Building size={14} strokeWidth={2} />
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="hidden sm:flex items-center justify-center w-7 h-7 rounded-lg flex-shrink-0" style={{ background: 'var(--brand-soft)', color: 'var(--brand)' }}>
+            <Building size={14} strokeWidth={2} aria-hidden />
           </div>
-          <div>
-            <span className="text-slate-900 font-semibold text-[13px] block leading-tight">
+          <div className="min-w-0">
+            <span className="block text-[13px] font-semibold leading-tight truncate" style={{ color: 'var(--ink)' }}>
               {user?.name || 'Workspace User'}
             </span>
-            <span className="text-slate-400 text-[11px] font-medium leading-none">
+            <span className="block text-[11px] font-medium leading-none truncate" style={{ color: 'var(--muted)' }}>
               {roleLabels[user?.role] || user?.role}
             </span>
           </div>
         </div>
       </div>
 
-      {/* Right controls */}
-      <Space size="middle" className="items-center">
-        <Badge count={unreadCount} size="small" color="#386b58">
+      <Space size="middle" className="items-center flex-shrink-0">
+        <ThemeToggle size="sm" />
+
+        <Badge count={unreadCount > 0 ? unreadCount : 0} size="small" color="var(--brand)" overflowCount={9}>
           <button
             type="button"
-            aria-label="View notifications"
+            aria-label={unreadCount > 0 ? `${unreadCount} unread notifications` : 'Notifications'}
             onClick={() => {
-              if (unreadCount > 0) toast('No unread notifications');
-              else toast('Inbox is up to date');
+              if (unreadCount > 0) {
+                dispatch(markNotificationsRead());
+                toast('Notifications marked as read');
+              } else {
+                toast('Inbox is up to date');
+              }
             }}
-            className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-100/70 transition-colors border border-slate-200/50"
+            className="theme-toggle"
           >
-            <Bell size={17} strokeWidth={2} />
+            <Bell size={17} strokeWidth={2} aria-hidden />
           </button>
         </Badge>
 
         <Dropdown menu={{ items: userMenuItems }} placement="bottomRight" trigger={['click']}>
-          <div className="flex items-center gap-2.5 cursor-pointer hover:bg-slate-50 rounded-xl px-2 py-1.5 transition-colors border border-transparent hover:border-slate-200/80">
+          <button
+            type="button"
+            className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 border border-transparent hover:border-[var(--line)]"
+            style={{ background: 'transparent', cursor: 'pointer' }}
+            aria-label="Account menu"
+          >
             <Avatar
               size={34}
               style={{
-                backgroundColor: '#386b58',
+                backgroundColor: 'var(--brand)',
                 color: '#ffffff',
                 fontWeight: 600,
                 fontSize: 12,
@@ -125,11 +141,15 @@ const Navbar = ({ onMenuClick }) => {
             >
               {getInitials(user?.name)}
             </Avatar>
-            <div className="hidden md:block text-left">
-              <Text className="text-slate-800 text-[12px] font-semibold block leading-tight">{user?.name}</Text>
-              <Text className="text-slate-400 text-[10px] block leading-tight">{user?.email}</Text>
+            <div className="hidden md:block text-left min-w-0 max-w-[140px]">
+              <Text className="block text-[12px] font-semibold leading-tight truncate" style={{ color: 'var(--ink)' }}>
+                {user?.name}
+              </Text>
+              <Text className="block text-[10px] leading-tight truncate" style={{ color: 'var(--muted)' }}>
+                {user?.email}
+              </Text>
             </div>
-          </div>
+          </button>
         </Dropdown>
       </Space>
     </header>

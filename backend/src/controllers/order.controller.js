@@ -1,6 +1,7 @@
 const Order = require('../models/Order.model');
 const Table = require('../models/Table.model');
 const service = require('../services/order.service');
+const bill = require('../services/bill.service');
 const guest = require('../services/guest.service');
 const { collectCash } = require('../services/payment.service');
 const ApiResponse = require('../utils/apiResponse');
@@ -8,15 +9,31 @@ const asyncHandler = require('../middleware/asyncHandler');
 const { paginate } = require('../utils/pagination');
 const { fail } = require('../utils/transaction');
 const { Joi, parse } = require('../validation/request');
+const { ORDER_SOURCE, PREP_STATUS } = require('../constants/stations');
 
 const publicPlaceOrder = asyncHandler(async (req, res) => {
   const context = await guest.tableGrant(req);
-  const order = await service.place(req.body, context);
+  const order = await service.place(req.body, { ...context, source: ORDER_SOURCE.QR });
   return ApiResponse.success(res, { order: guest.guestView(order) }, 'Order placed', 201);
 });
 const staffPlaceOrder = asyncHandler(async (req, res) => {
-  const order = await service.place(req.body, { tenantId: req.tenantId, actor: req.user.userId });
-  return ApiResponse.success(res, { order }, 'Order placed', 201);
+  const isTakeaway = req.body?.fulfillment === 'takeaway';
+  const roleSource = {
+    waiter: ORDER_SOURCE.WAITER,
+    cashier: ORDER_SOURCE.CASHIER,
+    receptionist: ORDER_SOURCE.STAFF,
+    owner: ORDER_SOURCE.STAFF,
+    manager: ORDER_SOURCE.STAFF,
+  };
+  const order = await service.place(req.body, {
+    tenantId: req.tenantId,
+    actor: req.user.userId,
+    source: isTakeaway ? ORDER_SOURCE.TAKEAWAY : (roleSource[req.user.role] || ORDER_SOURCE.WAITER),
+  });
+  const message = isTakeaway && order.pickupToken
+    ? `Takeaway order placed · pickup ${order.pickupToken}`
+    : 'Order placed';
+  return ApiResponse.success(res, { order }, message, 201);
 });
 // List orders for staff/owner
 const getOrders = asyncHandler(async (req, res) => {
@@ -33,10 +50,12 @@ const getOrders = asyncHandler(async (req, res) => {
     if (endDate) query.createdAt.$lte = new Date(endDate);
   }
 
+  if (req.query.fulfillment) query.fulfillment = req.query.fulfillment;
   if (search) {
     const literal = require('../validation/request').searchLiteral(search);
     query.$or = [
       { orderNumber: { $regex: literal, $options: 'i' } },
+      { pickupToken: { $regex: literal, $options: 'i' } },
       { customerName: { $regex: literal, $options: 'i' } },
       { customerPhone: { $regex: literal, $options: 'i' } },
     ];
@@ -80,9 +99,31 @@ const updatePaymentStatus = asyncHandler(async (req, res) => {
   const order = await collectCash(req.tenantId, req.params.id, req.user.userId);
   return ApiResponse.success(res, { order }, 'Payment collected');
 });
+const updateLinePrep = asyncHandler(async (req, res) => {
+  const body = parse(Joi.object({
+    prepStatus: Joi.string().valid(
+      PREP_STATUS.PREPARING, PREP_STATUS.READY, PREP_STATUS.SERVED
+    ).required(),
+  }), req.body);
+  const order = await service.updateLinePrep(
+    req.tenantId, req.params.id, req.params.lineId, body.prepStatus, req.user
+  );
+  return ApiResponse.success(res, { order }, 'Line preparation updated');
+});
+const voidLine = asyncHandler(async (req, res) => {
+  const body = parse(Joi.object({ reason: Joi.string().trim().min(3).max(500).required() }), req.body);
+  const order = await bill.voidOrderLine(req.tenantId, req.params.id, req.params.lineId, {
+    reason: body.reason,
+    actor: req.user.userId,
+  });
+  return ApiResponse.success(res, { order }, 'Line voided');
+});
 const getPublicOrderStatus = asyncHandler(async (req, res) => {
   const order = await guest.receipt(req.cookies, req.params.orderId);
   res.set('Cache-Control', 'private, no-store');
   return ApiResponse.success(res, { order: guest.guestView(order) }, 'Status fetched');
 });
-module.exports = { getOrders, getOrderById, publicPlaceOrder, staffPlaceOrder, updateOrderStatus, updatePaymentStatus, getPublicOrderStatus };
+module.exports = {
+  getOrders, getOrderById, publicPlaceOrder, staffPlaceOrder, updateOrderStatus,
+  updatePaymentStatus, updateLinePrep, voidLine, getPublicOrderStatus,
+};

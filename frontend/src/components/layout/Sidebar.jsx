@@ -13,10 +13,13 @@ import {
   Star,
   ConciergeBell,
   Sparkles,
+  LayoutGrid,
+  Package,
+  CalendarClock,
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { ROLES, APP_NAME } from '../../utils/constants';
+import { ROLES, APP_NAME, ROLE_DASHBOARD_ROUTES } from '../../utils/constants';
 
 const { Sider } = Layout;
 
@@ -29,8 +32,13 @@ const getMenuItems = (role) => {
     ],
     [ROLES.OWNER]: [
       { key: '/dashboard', icon: <LayoutDashboard size={18} strokeWidth={2} />, label: 'Operations & KPIs' },
+      { key: '/shift-reports', icon: <ClipboardList size={18} strokeWidth={2} />, label: 'Shift Reports' },
+      { key: '/repeat-customers', icon: <Users size={18} strokeWidth={2} />, label: 'Repeat Customers' },
+      { key: '/floor', icon: <LayoutGrid size={18} strokeWidth={2} />, label: 'Floor & POS' },
+      { key: '/reservations', icon: <CalendarClock size={18} strokeWidth={2} />, label: 'Reservations & Waitlist' },
       { key: '/orders', icon: <ClipboardList size={18} strokeWidth={2} />, label: 'Live Orders' },
       { key: '/menu', icon: <UtensilsCrossed size={18} strokeWidth={2} />, label: 'Digital Menu' },
+      { key: '/inventory', icon: <Package size={18} strokeWidth={2} />, label: 'Inventory & Food Cost' },
       { key: '/tables', icon: <QrCode size={18} strokeWidth={2} />, label: 'Tables & QR Codes' },
       { key: '/staff', icon: <Users size={18} strokeWidth={2} />, label: 'Staff Roster' },
       { key: '/coupons', icon: <Percent size={18} strokeWidth={2} />, label: 'Promotions & Coupons' },
@@ -38,6 +46,8 @@ const getMenuItems = (role) => {
       { key: '/profile', icon: <Settings size={18} strokeWidth={2} />, label: 'Property Settings' },
     ],
     [ROLES.RECEPTIONIST]: [
+      { key: '/floor', icon: <LayoutGrid size={18} strokeWidth={2} />, label: 'Floor board' },
+      { key: '/reservations', icon: <CalendarClock size={18} strokeWidth={2} />, label: 'Reservations & Waitlist' },
       { key: '/receptionist', icon: <ConciergeBell size={18} strokeWidth={2} />, label: 'Front Desk Orders' },
       { key: '/tables', icon: <QrCode size={18} strokeWidth={2} />, label: 'Table Sessions' },
     ],
@@ -45,10 +55,39 @@ const getMenuItems = (role) => {
       { key: '/kitchen', icon: <ChefHat size={18} strokeWidth={2} />, label: 'Kitchen Display (KDS)' },
     ],
   };
+
   if (role === 'chef') return menus[ROLES.KITCHEN];
-  const home = { cashier: ['/receptionist', 'Cash desk'], waiter: ['/receptionist', 'Table service'],
-    manager: ['/orders', 'Orders'], accountant: ['/dashboard', 'Revenue'], housekeeping: ['/staff-account', 'My account'] }[role];
-  return home ? [{ key: home[0], label: home[1], icon: <LayoutDashboard size={18} /> }] : menus[role] || [];
+
+  const aliases = {
+    cashier: [
+      { key: '/floor', icon: <LayoutGrid size={18} strokeWidth={2} />, label: 'Floor & checkout' },
+      { key: '/receptionist', icon: <ConciergeBell size={18} strokeWidth={2} />, label: 'Order desk' },
+    ],
+    waiter: [
+      { key: '/floor', icon: <LayoutGrid size={18} strokeWidth={2} />, label: 'Floor & POS' },
+      { key: '/receptionist', icon: <ConciergeBell size={18} strokeWidth={2} />, label: 'Order desk' },
+    ],
+    manager: [
+      { key: '/floor', icon: <LayoutGrid size={18} strokeWidth={2} />, label: 'Floor board' },
+      { key: '/reservations', icon: <CalendarClock size={18} strokeWidth={2} />, label: 'Reservations & Waitlist' },
+      { key: '/repeat-customers', icon: <Users size={18} strokeWidth={2} />, label: 'Repeat Customers' },
+      { key: '/orders', icon: <ClipboardList size={18} strokeWidth={2} />, label: 'Orders' },
+      { key: '/shift-reports', icon: <ClipboardList size={18} strokeWidth={2} />, label: 'Shift Reports' },
+      { key: '/inventory', icon: <Package size={18} strokeWidth={2} />, label: 'Inventory & Food Cost' },
+    ],
+    accountant: [
+      { key: '/dashboard', icon: <LayoutDashboard size={18} strokeWidth={2} />, label: 'Revenue' },
+      { key: '/shift-reports', icon: <ClipboardList size={18} strokeWidth={2} />, label: 'Shift Reports' },
+    ],
+    housekeeping: [{ key: '/staff-account', icon: <Users size={18} strokeWidth={2} />, label: 'My account' }],
+  };
+
+  if (aliases[role]) return aliases[role];
+  return menus[role] || [{
+    key: ROLE_DASHBOARD_ROUTES[role] || '/staff-account',
+    icon: <LayoutDashboard size={18} strokeWidth={2} />,
+    label: 'Home',
+  }];
 };
 
 const Sidebar = ({ collapsed, mobileOpen, onClose }) => {
@@ -56,25 +95,26 @@ const Sidebar = ({ collapsed, mobileOpen, onClose }) => {
   const location = useLocation();
   const { user } = useSelector((state) => state.auth);
   const items = getMenuItems(user?.role);
-  const selectedKey = items.find((item) => location.pathname === item.key || location.pathname.startsWith(`${item.key}/`))?.key || '';
+  const selectedKey =
+    items.find((item) => location.pathname === item.key || location.pathname.startsWith(`${item.key}/`))?.key ||
+    items[0]?.key ||
+    '';
 
   const renderContent = (isCollapsed) => (
-    <div className="dashboard-sidebar-content flex flex-col h-full bg-white select-none">
-      {/* Brand header */}
-      <div className="dashboard-brand flex h-16 items-center gap-3 px-5 border-b border-slate-100 flex-shrink-0">
-        <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-100/80 flex items-center justify-center font-semibold text-base shadow-xs flex-shrink-0">
-          <Sparkles size={18} className="text-emerald-700" strokeWidth={2.2} />
+    <div className="dashboard-sidebar-content flex flex-col h-full select-none">
+      <div className="dashboard-brand flex h-16 items-center gap-3 px-5 flex-shrink-0">
+        <div className="dashboard-brand-mark" aria-hidden>
+          <Sparkles size={18} strokeWidth={2.2} />
         </div>
         {!isCollapsed && (
           <div className="min-w-0">
-            <h1 className="text-[14px] font-bold text-slate-900 tracking-tight leading-tight truncate">{APP_NAME}</h1>
-            <p className="text-[10px] uppercase font-semibold tracking-wider text-slate-400 mt-0.5 leading-none">Enterprise SaaS</p>
+            <h1 className="dashboard-brand-name truncate">{APP_NAME}</h1>
+            <p className="dashboard-brand-caption">Operations</p>
           </div>
         )}
       </div>
 
-      {/* Navigation Menu */}
-      <div className="flex-1 overflow-y-auto py-3 px-1.5 custom-sidebar-menu">
+      <nav className="flex-1 overflow-y-auto py-3 px-1.5" aria-label="Staff navigation">
         <Menu
           mode="inline"
           selectedKeys={[selectedKey]}
@@ -84,17 +124,13 @@ const Sidebar = ({ collapsed, mobileOpen, onClose }) => {
             onClose?.();
           }}
           style={{ background: 'transparent', border: 'none' }}
-          theme="light"
         />
-      </div>
+      </nav>
 
-      {/* Footer tenant context */}
-      {!isCollapsed && (
-        <div className="p-3.5 m-2.5 rounded-xl bg-slate-50 border border-slate-100 flex-shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span className="text-[11px] font-medium text-slate-600 truncate">System Operational</span>
-          </div>
+      {!isCollapsed && user?.name && (
+        <div className="dashboard-sidebar-footer">
+          <p className="m-0 font-semibold truncate" style={{ color: 'var(--ink)' }}>{user.name}</p>
+          <p className="m-0 mt-1 truncate capitalize">{user.role?.replace('_', ' ')}</p>
         </div>
       )}
     </div>
@@ -104,7 +140,7 @@ const Sidebar = ({ collapsed, mobileOpen, onClose }) => {
     <>
       <Sider
         collapsed={collapsed}
-        width={244}
+        width={250}
         collapsedWidth={76}
         className="dashboard-sidebar dashboard-sidebar-desktop"
         style={{
@@ -115,17 +151,20 @@ const Sidebar = ({ collapsed, mobileOpen, onClose }) => {
           bottom: 0,
           zIndex: 100,
         }}
+        aria-label="Desktop navigation"
       >
         {renderContent(collapsed)}
       </Sider>
       <Drawer
         placement="left"
-        width={260}
+        width={280}
         open={mobileOpen}
         onClose={onClose}
         closable={false}
+        destroyOnClose={false}
         styles={{ body: { padding: 0 } }}
         className="dashboard-mobile-drawer"
+        aria-label="Mobile navigation"
       >
         {renderContent(false)}
       </Drawer>

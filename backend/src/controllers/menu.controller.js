@@ -71,7 +71,7 @@ const createMenuItem = asyncHandler(async (req, res) => {
   const {
     name, categoryId, description, image, price, discountedPrice,
     isVeg, isAvailable, preparationTime, isBestseller, isFeatured,
-    addons, variants, tags, spiceLevel,
+    addons, variants, tags, spiceLevel, station,
   } = req.body;
 
   if (!name || !categoryId || price === undefined) {
@@ -96,13 +96,14 @@ const createMenuItem = asyncHandler(async (req, res) => {
     variants: variants || [],
     tags: tags || [],
     spiceLevel: spiceLevel || 'none',
+    station: station === 'barista' ? 'barista' : 'kitchen',
   });
 
   return ApiResponse.success(res, { item }, 'Menu item created', 201);
 });
 
 const updateMenuItem = asyncHandler(async (req, res) => {
-  fields(req.body, ['name','categoryId','description','image','price','discountedPrice','isVeg','isAvailable','preparationTime','isBestseller','isFeatured','addons','variants','tags','spiceLevel','sortOrder','calories','stockCount']);
+  fields(req.body, ['name','categoryId','description','image','price','discountedPrice','isVeg','isAvailable','preparationTime','isBestseller','isFeatured','addons','variants','tags','spiceLevel','sortOrder','calories','stockCount','station']);
   if (req.body.categoryId && !await MenuCategory.exists({ _id: req.body.categoryId, tenantId: req.tenantId })) fail(422, 'Invalid menu category');
   const item = await MenuItem.findOneAndUpdate(
     { _id: req.params.id, tenantId: req.tenantId },

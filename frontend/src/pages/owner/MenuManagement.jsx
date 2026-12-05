@@ -116,6 +116,7 @@ const MenuManagement = () => {
         isAvailable: true,
         preparationTime: 15,
         spiceLevel: 'none',
+        station: 'kitchen',
       });
     }
     setItemModalOpen(true);
@@ -212,6 +213,14 @@ const MenuManagement = () => {
             <span className="font-bold text-slate-900 text-xs">₹{r.price}</span>
           )}
         </div>
+      ),
+    },
+    {
+      title: 'Station',
+      dataIndex: 'station',
+      key: 'station',
+      render: (station) => (
+        <Tag className="rounded text-[11px]">{station === 'barista' ? 'Barista' : 'Kitchen'}</Tag>
       ),
     },
     {
@@ -491,6 +500,14 @@ const MenuManagement = () => {
                   <Option value="medium">Medium</Option>
                   <Option value="hot">Hot</Option>
                   <Option value="extra_hot">Extra Hot</Option>
+                </Select>
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="station" label={<span className="text-xs font-medium text-slate-700">Prep Station</span>} initialValue="kitchen">
+                <Select className="rounded-lg text-xs">
+                  <Option value="kitchen">Kitchen</Option>
+                  <Option value="barista">Barista</Option>
                 </Select>
               </Form.Item>
             </Col>

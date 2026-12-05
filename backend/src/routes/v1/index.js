@@ -12,7 +12,10 @@ router.use('/reviews', require('./review.routes'));
 router.use('/staff', require('./staff.routes'));
 router.use('/coupons', require('./coupon.routes'));
 router.use('/analytics', require('./analytics.routes'));
+router.use('/shifts', require('./shift.routes'));
 router.use('/public', require('./public.routes'));
+router.use('/reservations', require('./reservation.routes'));
+router.use('/loyalty', require('./loyalty.routes'));
 
 router.use('/inventory', require('./inventory.routes'));
 router.use('/recipes', require('./recipe.routes'));

@@ -8,6 +8,8 @@ const ApiResponse = require('../utils/apiResponse');
 const { paginate } = require('../utils/pagination');
 const asyncHandler = require('../middleware/asyncHandler');
 const inventoryService = require('../services/inventory.service');
+const Purchase = require('../models/Purchase.model');
+const { Joi, parse, id } = require('../validation/request');
 
 // ───────── CATEGORIES ─────────
 
@@ -194,7 +196,7 @@ const deleteItem = asyncHandler(async (req, res) => {
 // ───────── STOCK ADJUSTMENTS ─────────
 
 const adjustStock = asyncHandler(async (req, res) => {
-  const { quantity, type, reason, unitCost, batchNumber, expiryDate } = req.body;
+  const { quantity, type, reason, unitCost, batchNumber, expiryDate, unit } = req.body;
 
   if (!quantity || quantity <= 0) return ApiResponse.error(res, 'Quantity must be positive', 400);
   if (!type) return ApiResponse.error(res, 'Transaction type is required', 400);
@@ -211,8 +213,9 @@ const adjustStock = asyncHandler(async (req, res) => {
     inventoryItemId: req.params.id,
     type,
     quantity,
+    unit,
     unitCost: unitCost || 0,
-    referenceType: 'manual',
+    referenceType: type === 'wastage' ? 'wastage_report' : 'manual',
     reason: reason?.trim(),
     batchNumber: batchNumber?.trim(),
     expiryDate,
@@ -220,6 +223,65 @@ const adjustStock = asyncHandler(async (req, res) => {
   });
 
   return ApiResponse.success(res, txn, 'Stock adjusted');
+});
+
+const recordPurchase = asyncHandler(async (req, res) => {
+  const body = parse(Joi.object({
+    supplierId: id.required(),
+    purchaseDate: Joi.date().iso().required(),
+    invoiceNumber: Joi.string().trim().max(80).allow('', null),
+    idempotencyKey: Joi.string().min(8).max(100).required(),
+    lines: Joi.array().min(1).max(100).items(Joi.object({
+      inventoryItemId: id.required(),
+      quantity: Joi.number().positive().required(),
+      unit: Joi.string().trim().max(20).required(),
+      lineCost: Joi.number().min(0).required(),
+    })).required(),
+  }), req.body);
+  const purchase = await inventoryService.recordPurchase({
+    tenantId: req.tenantId,
+    supplierId: body.supplierId,
+    purchaseDate: body.purchaseDate,
+    invoiceNumber: body.invoiceNumber,
+    lines: body.lines,
+    performedBy: req.user.userId,
+    idempotencyKey: body.idempotencyKey,
+  });
+  return ApiResponse.success(res, { purchase }, 'Purchase recorded', 201);
+});
+
+const recordWastage = asyncHandler(async (req, res) => {
+  const body = parse(Joi.object({
+    inventoryItemId: id.required(),
+    quantity: Joi.number().positive().required(),
+    unit: Joi.string().trim().max(20).required(),
+    reason: Joi.string().trim().min(3).max(300).required(),
+    idempotencyKey: Joi.string().min(8).max(100).required(),
+  }), req.body);
+  const result = await inventoryService.recordWastage({
+    tenantId: req.tenantId,
+    inventoryItemId: body.inventoryItemId,
+    quantity: body.quantity,
+    unit: body.unit,
+    reason: body.reason,
+    performedBy: req.user.userId,
+    idempotencyKey: body.idempotencyKey,
+  });
+  return ApiResponse.success(res, result, result.replayed ? 'Wastage already recorded' : 'Wastage recorded');
+});
+
+const listPurchases = asyncHandler(async (req, res) => {
+  const { page, limit } = req.query;
+  const result = await paginate(Purchase, { tenantId: req.tenantId }, {
+    page,
+    limit,
+    sort: { purchaseDate: -1, createdAt: -1 },
+  });
+  const data = await Purchase.populate(result.data, [
+    { path: 'supplierId', select: 'name', match: { tenantId: req.tenantId } },
+    { path: 'performedBy', select: 'name', match: { tenantId: req.tenantId } },
+  ]);
+  return ApiResponse.paginated(res, data, result.pagination, 'Purchases fetched');
 });
 
 // ───────── STOCK TRANSACTIONS LOG ─────────
@@ -411,6 +473,9 @@ module.exports = {
   updateItem,
   deleteItem,
   adjustStock,
+  recordPurchase,
+  recordWastage,
+  listPurchases,
   getTransactions,
   getDashboardSummary,
   getLowStockAlerts,

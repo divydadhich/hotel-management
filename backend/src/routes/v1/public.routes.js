@@ -8,6 +8,8 @@ const MenuCategory = require('../../models/MenuCategory.model');
 const MenuItem = require('../../models/MenuItem.model');
 const BusinessSettings = require('../../models/BusinessSettings.model');
 const orderController = require('../../controllers/order.controller');
+const reservationController = require('../../controllers/reservation.controller');
+const loyaltyController = require('../../controllers/loyalty.controller');
 const { orderLimiter } = require('../../middleware/rateLimiter.middleware');
 
 // GET /public/menu/:slug — public restaurant menu
@@ -66,9 +68,28 @@ router.get('/menu/:slug', asyncHandler(async (req, res) => {
       serviceChargeName: settings?.serviceChargeName || 'Service Charge',
       enableReviews: settings?.enableReviews !== false,
       enableCoupons: settings?.enableCoupons || false,
+      enableReservations: settings?.enableReservations !== false,
+      enableWaitlist: settings?.enableWaitlist !== false,
+      enableLoyalty: settings?.enableLoyalty !== false,
+      timezone: tenant.timezone || 'Asia/Kolkata',
+      bookingDurationMinutes: settings?.bookingDurationMinutes || 90,
+      loyaltyEarnPointsPerUnit: settings?.loyaltyEarnPointsPerUnit ?? 1,
+      loyaltyRedeemUnitPerPoint: settings?.loyaltyRedeemUnitPerPoint ?? 0.1,
+      operatingHours: settings?.operatingHours || null,
     },
   }, 'Menu fetched');
 }));
+
+// Reservations & waitlist (public)
+router.get('/:slug/reservations/availability', reservationController.publicAvailability);
+router.post('/:slug/reservations', orderLimiter, reservationController.publicCreateReservation);
+router.post('/:slug/waitlist', orderLimiter, reservationController.publicJoinWaitlist);
+
+// Loyalty (public) — phone alone is never enough; access token required after enroll
+router.get('/:slug/loyalty/rules', loyaltyController.publicRules);
+router.post('/:slug/loyalty/enroll', orderLimiter, loyaltyController.publicEnroll);
+router.post('/:slug/loyalty/lookup', orderLimiter, loyaltyController.publicLookup);
+router.post('/:slug/loyalty/opt-out', orderLimiter, loyaltyController.publicOptOut);
 
 // GET /public/menu/:slug/table/:token — verify table QR token
 router.get('/menu/:slug/table/:token', asyncHandler(async (req, res) => {
