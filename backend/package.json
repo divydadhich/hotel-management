@@ -6,9 +6,11 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "seed": "node src/scripts/seed.js",
-    "test": "node --test test/foundation.test.js test/phase4.bill.test.js test/phase5.takeaway.test.js test/phase6.inventory.test.js test/phase7.shift.test.js test/phase8.reservations.test.js",
+    "test": "node --test test/foundation.test.js test/phase4.bill.test.js test/phase5.takeaway.test.js test/phase6.inventory.test.js test/phase7.shift.test.js test/phase8.reservations.test.js test/phase9.1.isolation.test.js",
     "test:db": "node --test test/integration.test.js",
+    "test:db:phase91": "node --test test/phase9.1.tenancy.integration.test.js",
     "db:check": "node src/scripts/indexes.js",
+    "db:migrate:dry": "node src/scripts/indexes.js",
     "db:migrate": "node src/scripts/indexes.js --apply",
     "admin:create": "node src/scripts/provisionAdmin.js"
   },

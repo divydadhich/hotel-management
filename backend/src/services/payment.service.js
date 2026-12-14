@@ -126,38 +126,60 @@ async function settle(attemptId, capture, webhook = false) {
   }
   return order;
 }
-async function collectCash(tenantId, orderId, actor) {
+async function collectCash(tenantId, orderId, actor, { idempotencyKey } = {}) {
   const shift = require('./shift.service');
-  const order = await transaction(async () => {
-    const row = await Order.findOne({ tenantId, _id: orderId });
-    if (!row) fail(404, 'Order not found');
-    if (!['cash', 'pay_at_counter'].includes(row.paymentMethod) || ['rejected', 'cancelled'].includes(row.status)) fail(409, 'Cash collection unavailable');
-    if (row.paymentStatus === 'paid') return row;
-    if (row.paymentStatus !== 'pending') fail(409, 'Order requires reconciliation');
-    const shiftId = await shift.activeShiftIdForActor(tenantId, actor);
-    await Payment.create({
-      tenantId,
-      orderId,
-      sessionId: row.sessionId || undefined,
-      shiftId: shiftId || undefined,
-      amount: row.grandTotal,
-      currency: row.currency || 'INR',
-      gateway: 'cash',
-      status: 'captured',
-      method: 'cash',
-      collectedBy: actor,
-      metadata: { collectedBy: actor },
+  const { fingerprint } = require('./guest.service');
+  const key = idempotencyKey
+    ? fingerprint([tenantId, actor, 'cash', orderId, idempotencyKey].join(':'))
+    : fingerprint([tenantId, 'cash', orderId].join(':'));
+
+  let order;
+  try {
+    order = await transaction(async () => {
+      if (key) {
+        const priorPay = await Payment.findOne({ tenantId, idempotencyKey: key, status: 'captured' });
+        if (priorPay) {
+          const paid = await Order.findOne({ tenantId, _id: orderId });
+          if (paid) return paid;
+        }
+      }
+      const row = await Order.findOne({ tenantId, _id: orderId });
+      if (!row) fail(404, 'Order not found');
+      if (!['cash', 'pay_at_counter'].includes(row.paymentMethod) || ['rejected', 'cancelled'].includes(row.status)) fail(409, 'Cash collection unavailable');
+      if (row.paymentStatus === 'paid') return row;
+      if (row.paymentStatus !== 'pending') fail(409, 'Order requires reconciliation');
+      const shiftId = await shift.activeShiftIdForActor(tenantId, actor);
+      await Payment.create({
+        tenantId,
+        orderId,
+        sessionId: row.sessionId || undefined,
+        shiftId: shiftId || undefined,
+        amount: row.grandTotal,
+        currency: row.currency || 'INR',
+        gateway: 'cash',
+        status: 'captured',
+        method: 'cash',
+        collectedBy: actor,
+        idempotencyKey: key || undefined,
+        metadata: { collectedBy: actor },
+      });
+      row.paymentStatus = 'paid';
+      await row.save();
+      await creditGuest(row);
+      await events.record(row, 'updated', actor, 'payment.cash');
+      require('../sockets/orderSocket').emitShiftTotalsChanged(tenantId, {
+        shiftId,
+        reason: 'cash_collect',
+      });
+      return row;
     });
-    row.paymentStatus = 'paid';
-    await row.save();
-    await creditGuest(row);
-    await events.record(row, 'updated', actor, 'payment.cash');
-    require('../sockets/orderSocket').emitShiftTotalsChanged(tenantId, {
-      shiftId,
-      reason: 'cash_collect',
-    });
-    return row;
-  });
+  } catch (err) {
+    if (err.code === 11000 && key) {
+      const paid = await Order.findOne({ tenantId, _id: orderId });
+      if (paid?.paymentStatus === 'paid') order = paid;
+      else throw err;
+    } else throw err;
+  }
   try {
     if (order.fulfillment === 'takeaway') {
       await require('./loyalty.service').recordTakeawayVisit(tenantId, order);

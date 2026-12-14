@@ -329,7 +329,7 @@ async function rescheduleReservation(tenantId, reservationId, payload, actor) {
   } catch (err) {
     // Restore holds for original slot if we cleared then failed
     if (err.statusCode === 409 || err.code === 11000) {
-      const still = await Reservation.findById(reservationId);
+      const still = await Reservation.findOne({ _id: reservationId, tenantId });
       if (still && ACTIVE_RESERVATION.includes(still.status)) {
         const hasHolds = await ReservationHold.countDocuments({ reservationId: still._id });
         if (!hasHolds && still.tableId) {
@@ -491,12 +491,12 @@ async function seatParty(tenantId, { reservationId, waitlistId, tableId, actor }
   if (reservationId) {
     reservation = await Reservation.findOne({ _id: reservationId, tenantId });
     if (!reservation) fail(404, 'Reservation not found');
-    if (reservation.status === 'seated' && reservation.sessionId) {
-      const existing = await TableSession.findById(reservation.sessionId);
-      if (existing?.isActive) {
-        return { session: existing, reservation: publicReservation(reservation), alreadySeated: true };
+      if (reservation.status === 'seated' && reservation.sessionId) {
+        const existing = await TableSession.findOne({ _id: reservation.sessionId, tenantId });
+        if (existing?.isActive) {
+          return { session: existing, reservation: publicReservation(reservation), alreadySeated: true };
+        }
       }
-    }
     if (!['confirmed', 'arrived'].includes(reservation.status)) {
       fail(409, `Cannot seat a ${reservation.status} reservation`);
     }
@@ -508,12 +508,12 @@ async function seatParty(tenantId, { reservationId, waitlistId, tableId, actor }
   if (waitlistId) {
     waitlist = await WaitlistEntry.findOne({ _id: waitlistId, tenantId });
     if (!waitlist) fail(404, 'Waitlist entry not found');
-    if (waitlist.status === 'seated' && waitlist.sessionId) {
-      const existing = await TableSession.findById(waitlist.sessionId);
-      if (existing?.isActive) {
-        return { session: existing, waitlist: { id: waitlist._id, status: waitlist.status }, alreadySeated: true };
+      if (waitlist.status === 'seated' && waitlist.sessionId) {
+        const existing = await TableSession.findOne({ _id: waitlist.sessionId, tenantId });
+        if (existing?.isActive) {
+          return { session: existing, waitlist: { id: waitlist._id, status: waitlist.status }, alreadySeated: true };
+        }
       }
-    }
     if (waitlist.status !== 'waiting') fail(409, `Cannot seat a ${waitlist.status} waitlist entry`);
     partySize = waitlist.partySize;
     guestName = waitlist.guestName;
@@ -580,9 +580,9 @@ async function seatParty(tenantId, { reservationId, waitlistId, tableId, actor }
       { new: true }
     );
     if (!seated) {
-      const again = await Reservation.findById(reservation._id);
+      const again = await Reservation.findOne({ _id: reservation._id, tenantId });
       if (again?.status === 'seated' && again.sessionId) {
-        const existing = await TableSession.findById(again.sessionId);
+        const existing = await TableSession.findOne({ _id: again.sessionId, tenantId });
         if (existing?.isActive) {
           return { session: existing, reservation: publicReservation(again), alreadySeated: true };
         }
@@ -608,9 +608,9 @@ async function seatParty(tenantId, { reservationId, waitlistId, tableId, actor }
       { new: true }
     );
     if (!seated) {
-      const again = await WaitlistEntry.findById(waitlist._id);
+      const again = await WaitlistEntry.findOne({ _id: waitlist._id, tenantId });
       if (again?.status === 'seated' && again.sessionId) {
-        const existing = await TableSession.findById(again.sessionId);
+        const existing = await TableSession.findOne({ _id: again.sessionId, tenantId });
         if (existing?.isActive) {
           return { session: existing, waitlist: { id: again._id, status: again.status }, alreadySeated: true };
         }

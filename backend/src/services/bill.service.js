@@ -272,7 +272,8 @@ async function collectSessionPayment(input) {
     return await transaction(async () => {
       const existing = await prior();
       if (existing) {
-        const session = await TableSession.findById(existing.sessionId);
+        const session = await TableSession.findOne({ _id: existing.sessionId, tenantId });
+        if (!session) fail(409, 'Payment session unavailable');
         return { payment: existing, bill: await getTableBill(tenantId, session.tableId) };
       }
 
@@ -365,7 +366,8 @@ async function collectSessionPayment(input) {
     if (err.code === 11000 && key) {
       const existing = await prior();
       if (existing) {
-        const session = await TableSession.findById(existing.sessionId);
+        const session = await TableSession.findOne({ _id: existing.sessionId, tenantId });
+        if (!session) fail(409, 'Payment session unavailable');
         return { payment: existing, bill: await getTableBill(tenantId, session.tableId) };
       }
       if (String(err.message || '').includes('externalReference')) fail(409, 'This UPI reference was already recorded');
@@ -532,62 +534,63 @@ async function voidOrderLine(tenantId, orderId, lineId, { reason, actor }) {
   });
 }
 
-async function applySessionDiscount(tenantId, tableId, { amount, reason, actor, idempotencyKey }) {
-  return transaction(async () => {
-    if (!reason || String(reason).trim().length < 3) fail(422, 'Discount reason is required');
-    const discountMinor = toMinor(amount);
-    if (discountMinor <= 0) fail(422, 'Discount must be positive');
-    const session = await getActiveSession(tenantId, tableId);
-    if (!session) fail(409, 'No active session');
-    const bill = await computeBill(tenantId, session);
-    if (discountMinor > bill.collectibleMinor) fail(409, 'Discount exceeds collectible balance');
-    // Apply as a manual captured credit payment (does not invent sales; reduces balance once).
-    const key = idempotencyKey && fingerprint([tenantId, actor, idempotencyKey].join(':'));
-    if (key) {
-      const existing = await Payment.findOne({ tenantId, idempotencyKey: key });
-      if (existing) return { payment: existing, bill: await getTableBill(tenantId, tableId) };
-    }
-    const order = bill.billable.find((o) => o.paymentStatus !== 'paid') || bill.billable[0];
-    if (!order) fail(409, 'No billable orders');
-    const shiftId = await require('./shift.service').activeShiftIdForActor(tenantId, actor);
-    const payment = await Payment.create({
-      tenantId,
-      sessionId: session._id,
-      orderId: order._id,
-      shiftId: shiftId || undefined,
-      amount: fromMinor(discountMinor),
-      currency: order.currency || 'INR',
-      gateway: 'manual',
-      status: 'captured',
-      method: 'manager_discount',
-      idempotencyKey: key || undefined,
-      collectedBy: actor,
-      metadata: { type: 'discount', reason: String(reason).trim() },
-    });
-    // Reuse FIFO paid marking
-    let remainingCredit = bill.paidMinor + discountMinor;
-    for (const row of bill.billable) {
-      const need = toMinor(row.grandTotal);
-      if (remainingCredit >= need && row.paymentStatus !== 'paid') {
-        await Order.updateOne({ _id: row._id, tenantId }, { $set: { paymentStatus: 'paid' } });
-        remainingCredit -= need;
-      } else if (row.paymentStatus === 'paid') remainingCredit -= need;
-      else break;
-    }
-    await logAction({
-      tenantId,
-      userId: actor,
-      action: 'bill.discount',
-      resource: 'payment',
-      resourceId: payment._id,
-      newValues: { amount: payment.amount, reason, tableId },
-    });
-    require('../sockets/orderSocket').emitShiftTotalsChanged(tenantId, {
-      shiftId,
-      reason: 'discount',
-    });
-    return { payment, bill: await getTableBill(tenantId, tableId) };
+/** Core discount write — safe to call inside an outer transaction (loyalty redeem). */
+async function applySessionDiscountCore(tenantId, tableId, { amount, reason, actor, idempotencyKey }) {
+  if (!reason || String(reason).trim().length < 3) fail(422, 'Discount reason is required');
+  const discountMinor = toMinor(amount);
+  if (discountMinor <= 0) fail(422, 'Discount must be positive');
+  const session = await getActiveSession(tenantId, tableId);
+  if (!session) fail(409, 'No active session');
+  const bill = await computeBill(tenantId, session);
+  if (discountMinor > bill.collectibleMinor) fail(409, 'Discount exceeds collectible balance');
+  const key = idempotencyKey && fingerprint([tenantId, actor, idempotencyKey].join(':'));
+  if (key) {
+    const existing = await Payment.findOne({ tenantId, idempotencyKey: key });
+    if (existing) return { payment: existing, bill: await getTableBill(tenantId, tableId) };
+  }
+  const order = bill.billable.find((o) => o.paymentStatus !== 'paid') || bill.billable[0];
+  if (!order) fail(409, 'No billable orders');
+  const shiftId = await require('./shift.service').activeShiftIdForActor(tenantId, actor);
+  const payment = await Payment.create({
+    tenantId,
+    sessionId: session._id,
+    orderId: order._id,
+    shiftId: shiftId || undefined,
+    amount: fromMinor(discountMinor),
+    currency: order.currency || 'INR',
+    gateway: 'manual',
+    status: 'captured',
+    method: 'manager_discount',
+    idempotencyKey: key || undefined,
+    collectedBy: actor,
+    metadata: { type: 'discount', reason: String(reason).trim() },
   });
+  let remainingCredit = bill.paidMinor + discountMinor;
+  for (const row of bill.billable) {
+    const need = toMinor(row.grandTotal);
+    if (remainingCredit >= need && row.paymentStatus !== 'paid') {
+      await Order.updateOne({ _id: row._id, tenantId }, { $set: { paymentStatus: 'paid' } });
+      remainingCredit -= need;
+    } else if (row.paymentStatus === 'paid') remainingCredit -= need;
+    else break;
+  }
+  await logAction({
+    tenantId,
+    userId: actor,
+    action: 'bill.discount',
+    resource: 'payment',
+    resourceId: payment._id,
+    newValues: { amount: payment.amount, reason, tableId },
+  });
+  require('../sockets/orderSocket').emitShiftTotalsChanged(tenantId, {
+    shiftId,
+    reason: 'discount',
+  });
+  return { payment, bill: await getTableBill(tenantId, tableId) };
+}
+
+async function applySessionDiscount(tenantId, tableId, opts) {
+  return transaction(async () => applySessionDiscountCore(tenantId, tableId, opts));
 }
 
 module.exports = {
@@ -604,5 +607,6 @@ module.exports = {
   transferSession,
   voidOrderLine,
   applySessionDiscount,
+  applySessionDiscountCore,
   deriveOperationalState,
 };

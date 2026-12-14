@@ -301,37 +301,53 @@ async function redeemOnSession(tenantId, tableId, { points, actor, idempotencyKe
   const bill = require('./bill.service');
   const key = String(idempotencyKey || '').trim() || `redeem:${tableId}:${crypto.randomUUID()}`;
 
-  const existing = await LoyaltyLedger.findOne({ tenantId, idempotencyKey: key });
-  if (existing) {
-    return { alreadyApplied: true, points: Math.abs(existing.points), amount: fromMinor(existing.amountMinor) };
-  }
-
-  const session = await TableSession.findOne({ tenantId, tableId, isActive: true });
-  if (!session) fail(409, 'No active dining session');
-  if (!session.guestPhone) fail(422, 'Session has no guest phone for loyalty');
-
-  const customer = await findByPhone(tenantId, session.guestPhone);
-  if (!customer?.loyaltyOptIn) fail(404, 'Guest is not enrolled in loyalty');
-  if ((customer.pointsBalance || 0) < pts) fail(409, 'Insufficient points');
-
-  const current = await bill.computeBill(tenantId, session);
-  if (toMinor(valueMajor) > current.balanceMinor) {
-    fail(409, `Redemption exceeds remaining balance of ${fromMinor(current.balanceMinor)}`);
-  }
-
-  // Reserve points first (idempotent key); bill discount next.
   try {
-    customer.pointsBalance -= pts;
-    await customer.save();
-    await LoyaltyLedger.create({
-      tenantId,
-      customerId: customer._id,
-      type: 'redeem',
-      points: -pts,
-      amountMinor: toMinor(valueMajor),
-      sessionId: session._id,
-      idempotencyKey: key,
-      note: `Redeemed ${pts} points`,
+    return await transaction(async () => {
+      const existing = await LoyaltyLedger.findOne({ tenantId, idempotencyKey: key });
+      if (existing) {
+        return { alreadyApplied: true, points: Math.abs(existing.points), amount: fromMinor(existing.amountMinor) };
+      }
+
+      const session = await TableSession.findOne({ tenantId, tableId, isActive: true });
+      if (!session) fail(409, 'No active dining session');
+      if (!session.guestPhone) fail(422, 'Session has no guest phone for loyalty');
+
+      const customer = await findByPhone(tenantId, session.guestPhone);
+      if (!customer?.loyaltyOptIn) fail(404, 'Guest is not enrolled in loyalty');
+      if ((customer.pointsBalance || 0) < pts) fail(409, 'Insufficient points');
+
+      const current = await bill.computeBill(tenantId, session);
+      if (toMinor(valueMajor) > current.balanceMinor) {
+        fail(409, `Redemption exceeds remaining balance of ${fromMinor(current.balanceMinor)}`);
+      }
+
+      customer.pointsBalance -= pts;
+      await customer.save();
+      await LoyaltyLedger.create({
+        tenantId,
+        customerId: customer._id,
+        type: 'redeem',
+        points: -pts,
+        amountMinor: toMinor(valueMajor),
+        sessionId: session._id,
+        idempotencyKey: key,
+        note: `Redeemed ${pts} points`,
+      });
+
+      const result = await bill.applySessionDiscountCore(tenantId, tableId, {
+        amount: valueMajor,
+        reason: `Loyalty redemption (${pts} pts)`,
+        actor,
+        idempotencyKey: `loyalty-pay:${key}`,
+      });
+
+      return {
+        points: pts,
+        amount: valueMajor,
+        pointsBalance: customer.pointsBalance,
+        bill: result.bill,
+        payment: result.payment,
+      };
     });
   } catch (err) {
     if (err.code === 11000) {
@@ -342,21 +358,6 @@ async function redeemOnSession(tenantId, tableId, { points, actor, idempotencyKe
     }
     throw err;
   }
-
-  const result = await bill.applySessionDiscount(tenantId, tableId, {
-    amount: valueMajor,
-    reason: `Loyalty redemption (${pts} pts)`,
-    actor,
-    idempotencyKey: `loyalty-pay:${key}`,
-  });
-
-  return {
-    points: pts,
-    amount: valueMajor,
-    pointsBalance: customer.pointsBalance,
-    bill: result.bill,
-    payment: result.payment,
-  };
 }
 
 /**
@@ -379,11 +380,14 @@ async function adjustForRefund(tenantId, refundPayment, originalPayment) {
 
     let phone = null;
     if (originalPayment.sessionId) {
-      const session = await TableSession.findById(originalPayment.sessionId).lean();
+      const session = await TableSession.findOne({
+        _id: originalPayment.sessionId,
+        tenantId,
+      }).lean();
       phone = session?.guestPhone;
     }
     if (!phone && originalPayment.orderId) {
-      const order = await Order.findById(originalPayment.orderId).lean();
+      const order = await Order.findOne({ _id: originalPayment.orderId, tenantId }).lean();
       phone = order?.customerPhone;
     }
     if (!phone) return null;

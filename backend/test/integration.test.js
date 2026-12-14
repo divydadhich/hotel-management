@@ -7,7 +7,8 @@ const { once } = require('node:events');
 test('replica-set integration: onboarding, sessions, QR orders, settlement and stock', async t => {
   const uri = process.env.TEST_MONGODB_URI;
   assert.ok(uri, 'Set TEST_MONGODB_URI to a disposable MongoDB replica set.');
-  const dbName = 'hotel_phase2_test_' + randomUUID().replaceAll('-', '');
+  // Atlas DB names are limited to 38 bytes.
+  const dbName = 'p2_' + randomUUID().replaceAll('-', '').slice(0, 24);
   Object.assign(process.env, { NODE_ENV: 'test', MONGODB_URI: uri, FRONTEND_URL: 'http://localhost:5173',
     JWT_SECRET: randomBytes(48).toString('hex'), JWT_REFRESH_SECRET: randomBytes(48).toString('hex') });
   await mongoose.connect(uri, { dbName, autoIndex: false, autoCreate: false, serverSelectionTimeoutMS: 8000 });

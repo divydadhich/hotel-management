@@ -8,6 +8,19 @@ const replacements = [
   ['Customer', 'tenantId_1_phone_1', 'phone'], ['Customer', 'tenantId_1_email_1', 'email'],
   ['InventoryItem', 'tenantId_1_sku_1', 'sku'],
 ];
+/** Legacy indexes to drop after the compound replacement exists (Phase 9.1). */
+const legacyUniqueDrops = [
+  {
+    model: 'Order',
+    index: 'idempotencyKey_1',
+    expectKey: { idempotencyKey: 1 },
+  },
+  {
+    model: 'Table',
+    index: 'tenantId_1_number_1',
+    expectKey: { tenantId: 1, number: 1 },
+  },
+];
 async function inspectIndexes(model) {
   try { return await model.collection.indexes(); }
   catch (err) { if (err.code === 26) return []; throw err; }
@@ -27,6 +40,16 @@ async function plan() {
         throw new Error('Unexpected index definition: ' + name + '.' + index + '. Review it manually.');
       }
       old.push({ model, index });
+    }
+  }
+  for (const drop of legacyUniqueDrops) {
+    const model = mongoose.model(drop.model);
+    const spec = (await inspectIndexes(model)).find(i => i.name === drop.index);
+    if (spec) {
+      if (!spec.unique || JSON.stringify(spec.key) !== JSON.stringify(drop.expectKey)) {
+        throw new Error('Unexpected index definition: ' + drop.model + '.' + drop.index + '. Review it manually.');
+      }
+      old.push({ model, index: drop.index });
     }
   }
   return { missing, old };

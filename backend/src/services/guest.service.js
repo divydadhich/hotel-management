@@ -29,15 +29,22 @@ async function tableGrant(req) {
   const guest = read(req.cookies?.hotelGuest, 'hotelGuest');
   if (!visit || !guest || visit.sub !== guest.sub) fail(403, 'Scan the table QR code again');
   if (String(req.body.tableId) !== visit.table || String(req.body.tenantId) !== visit.tenant) fail(403, 'Table does not match the scan');
-  const table = await Table.findOne({ _id: visit.table, tenantId: visit.tenant, isActive: true }).select('token').lean();
+  const table = await Table.findOne({
+    _id: visit.table,
+    tenantId: visit.tenant,
+    isActive: true,
+  }).select('token status').lean();
   if (!table || fingerprint(table.token) !== visit.generation) fail(403, 'Scan the current QR code');
   return { tenantId: visit.tenant, tableId: visit.table, guestId: guest.sub, generation: visit.generation };
 }
 async function receipt(cookies, orderId) {
   const guest = read(cookies?.hotelGuest, 'hotelGuest');
   if (!guest || typeof orderId !== 'string' || !/^[0-9a-f]{24}$/i.test(orderId)) fail(403, 'Guest receipt required');
-  const order = await Order.findOne({ _id: orderId, guestId: guest.sub });
-  if (!order || !await Tenant.exists({ _id: order.tenantId, isActive: true, isSuspended: false })) fail(404, 'Receipt unavailable');
+  // Guest ownership is the ACL — never trust client tenantId. Scope by guestId only.
+  const order = await Order.findOne({ _id: orderId, guestId: guest.sub }).select('+guestId');
+  if (!order || !await Tenant.exists({ _id: order.tenantId, isActive: true, isSuspended: false })) {
+    fail(404, 'Receipt unavailable');
+  }
   return order;
 }
 function guestView(o) {

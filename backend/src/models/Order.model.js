@@ -74,6 +74,12 @@ orderSchema.index(
   { tenantId: 1, pickupDay: 1, pickupToken: 1 },
   { unique: true, partialFilterExpression: { pickupToken: { $type: 'string' } } }
 );
-orderSchema.index({ idempotencyKey: 1 }, { unique: true, sparse: true });
+orderSchema.index(
+  { tenantId: 1, idempotencyKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { idempotencyKey: { $type: 'string' } },
+  }
+);
 
 module.exports = mongoose.model('Order', orderSchema);
