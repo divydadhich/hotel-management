@@ -5,7 +5,15 @@ const { authenticate } = require('../../middleware/auth.middleware');
 const { permit } = require('../../middleware/rbac.middleware');
 const { resolveTenant } = require('../../middleware/tenantIsolation.middleware');
 
+router.use(require('../../middleware/activity.middleware')('menu'));
 router.use(authenticate, resolveTenant);
+router.use((req, res, next) => {
+  if (req.method !== 'GET')
+    res.once('finish', () => {
+      if (res.statusCode < 400) void require('../../lib/menuCache').invalidate(req.tenantId);
+    });
+  next();
+});
 
 // Categories
 router.get('/categories', permit('menu.read'), menuController.getCategories);
@@ -21,3 +29,76 @@ router.delete('/items/:id', permit('menu.write'), menuController.deleteMenuItem)
 router.patch('/items/:id/availability', permit('menu.availability'), menuController.toggleAvailability);
 
 module.exports = router;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

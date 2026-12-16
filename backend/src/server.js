@@ -12,7 +12,7 @@ const logger = require('./utils/logger');
 async function start() {
   const config = readConfig();
   // Explicit index migration is required before accepting traffic.
-  await mongoose.connect(config.MONGODB_URI, { autoIndex: false, serverSelectionTimeoutMS: 10000 });
+  await mongoose.connect(config.MONGODB_URI, { autoIndex: false, maxPoolSize: 30, serverSelectionTimeoutMS: 10000 });
   const hello = await mongoose.connection.db.admin().command({ hello: 1 });
   if (!hello.setName && hello.msg !== 'isdbgrid') throw new Error('MongoDB transactions require a replica set or sharded cluster');
   await require('./scripts/indexes').check();
@@ -20,12 +20,14 @@ async function start() {
   const io = initSocket(server);
   server.listen(config.PORT, () => logger.info('Hotel API listening on port ' + config.PORT));
   const stopEvents = startOrderEvents();
+  const stopReports = require('./reporting/jobs').start();
   const expiryTimer = startSubscriptionExpiryJob();
   let stopping = false;
   async function stop() {
     if (stopping) return;
     stopping = true;
     stopEvents();
+    await stopReports();
     clearInterval(expiryTimer);
     io.close();
     server.close(async () => { await mongoose.disconnect(); process.exit(0); });
@@ -39,3 +41,76 @@ start().catch(async err => {
   await mongoose.disconnect();
   process.exit(1);
 });
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

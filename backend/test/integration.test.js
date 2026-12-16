@@ -22,8 +22,29 @@ test('replica-set integration: onboarding, sessions, QR orders, settlement and s
   });
   const app = require('../src/app');
   const indexes = require('../src/scripts/indexes');
+  const Table = mongoose.model('Table');
+  await Table.createCollection();
+  const legacyTenantId = new mongoose.Types.ObjectId();
+  await Table.collection.insertMany([
+    { tenantId: legacyTenantId, number: 'legacy-active' },
+    { tenantId: legacyTenantId, number: 'legacy-archived', archivedAt: new Date() },
+    { tenantId: legacyTenantId, number: 'explicitly-inactive', isActive: false },
+  ]);
+  await Table.collection.createIndex({ tenantId: 1, number: 1 }, { unique: true });
+  await indexes.apply();
   await indexes.apply();
   await indexes.check();
+  const indexPlan = await indexes.plan();
+  assert.deepEqual(indexPlan.missing, []);
+  assert.deepEqual(indexPlan.old, []);
+  const migratedTables = await Table.collection.find({ tenantId: legacyTenantId }).toArray();
+  assert.equal(migratedTables.find(table => table.number === 'legacy-active').isActive, true);
+  assert.equal(migratedTables.find(table => table.number === 'legacy-archived').isActive, false);
+  assert.equal(migratedTables.find(table => table.number === 'explicitly-inactive').isActive, false);
+  const tableNumberIndex = (await Table.collection.indexes()).find(index =>
+    index.key.tenantId === 1 && index.key.number === 1);
+  assert.equal(tableNumberIndex.unique, true);
+  assert.deepEqual(tableNumberIndex.partialFilterExpression, { isActive: true });
   const model = name => mongoose.model(name);
   const plan = await model('SubscriptionPlan').create({ name: 'Integration', slug: 'integration' });
   const password = randomBytes(18).toString('hex');

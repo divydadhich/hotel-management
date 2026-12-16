@@ -21,6 +21,7 @@ const getPlatformStats = asyncHandler(async (req, res) => {
     inactiveTenants: totalTenants - activeTenants,
     totalOrders,
     totalUsers,
+    totalCustomers: await require('../models/Customer.model').countDocuments(),
   }, 'Platform stats fetched');
 });
 
@@ -47,3 +48,4 @@ const deletePlan = asyncHandler(async (req, res) => {
 });
 
 module.exports = { getPlatformStats, listPlans, createPlan, updatePlan, deletePlan };
+

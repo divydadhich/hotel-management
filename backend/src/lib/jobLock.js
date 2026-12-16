@@ -14,7 +14,7 @@ async function acquire(name, ttlMs = 120000) {
       const claimed = await JobLock.findOneAndUpdate(
         { _id: name, expiresAt: { $lte: new Date() } },
         { $set: { owner, expiresAt } },
-        { returnDocument: 'after' }
+        { returnDocument: 'after' },
       );
       return claimed ? owner : null;
     }
@@ -29,12 +29,24 @@ async function release(name, owner) {
 async function withLock(name, ttlMs, work) {
   const owner = await acquire(name, ttlMs);
   if (!owner) return { skipped: true };
+  const pulse = setInterval(
+    () => {
+      JobLock.updateOne({ _id: name, owner }, { $set: { expiresAt: new Date(Date.now() + ttlMs) } }).catch(
+        () => require('../utils/logger').error('Worker lock renewal failed'),
+      );
+    },
+    Math.floor(ttlMs / 3),
+  );
+  pulse.unref();
   try {
     const result = await work();
     return { skipped: false, result };
   } finally {
+    clearInterval(pulse);
     await release(name, owner);
   }
 }
 
 module.exports = { acquire, release, withLock };
+
+

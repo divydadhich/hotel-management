@@ -25,7 +25,7 @@ const tableSchema = new mongoose.Schema(
 
 tableSchema.index(
   { tenantId: 1, number: 1 },
-  { unique: true, partialFilterExpression: { isActive: true } }
+  { unique: true, name: 'unique_active_table', partialFilterExpression: { isActive: true } }
 );
 tableSchema.index({ tenantId: 1, token: 1 }, { unique: true });
 tableSchema.index({ tenantId: 1, isActive: 1, archivedAt: 1 });
@@ -37,3 +37,76 @@ tableSchema.pre('save', function () {
 });
 
 module.exports = mongoose.model('Table', tableSchema);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

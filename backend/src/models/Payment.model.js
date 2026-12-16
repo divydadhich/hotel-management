@@ -30,6 +30,7 @@ const paymentSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+paymentSchema.index({tenantId:1,createdAt:-1});
 paymentSchema.index({ tenantId: 1, orderId: 1 });
 paymentSchema.index({ tenantId: 1, sessionId: 1, createdAt: -1 });
 paymentSchema.index({ tenantId: 1, shiftId: 1, createdAt: 1 });
@@ -52,3 +53,5 @@ paymentSchema.index({ gatewayOrderId: 1, gateway: 1 }, { unique: true, partialFi
 paymentSchema.index({ gatewayPaymentId: 1, gateway: 1 }, { unique: true, partialFilterExpression: { gatewayPaymentId: { $type: 'string' } } });
 
 module.exports = mongoose.model('Payment', paymentSchema);
+
+

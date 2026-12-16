@@ -173,7 +173,7 @@ const tenantService = {
   },
 
   deleteTable: async (id) => {
-    const { data } = await api.delete(`/tables/${id}`);
+    const { data } = await api.delete(`/tables/${id}`, { data: { confirmPermanent: true } });
     return data;
   },
 
@@ -479,3 +479,76 @@ const tenantService = {
 };
 
 export default tenantService;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

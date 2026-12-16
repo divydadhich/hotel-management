@@ -28,10 +28,12 @@ const getMenuItems = (role) => {
     [ROLES.SUPER_ADMIN]: [
       { key: '/super/dashboard', icon: <LayoutDashboard size={18} strokeWidth={2} />, label: 'Overview' },
       { key: '/super/tenants', icon: <Building2 size={18} strokeWidth={2} />, label: 'Tenants & Properties' },
+      { key: '/super/data', icon: <ClipboardList size={18} />, label: 'Data Management' },
       { key: '/super/plans', icon: <Crown size={18} strokeWidth={2} />, label: 'Subscription Plans' },
     ],
     [ROLES.OWNER]: [
       { key: '/dashboard', icon: <LayoutDashboard size={18} strokeWidth={2} />, label: 'Operations & KPIs' },
+      { key: '/data-archives', icon: <Package size={18} />, label: 'Data Archives & Logs' },
       { key: '/shift-reports', icon: <ClipboardList size={18} strokeWidth={2} />, label: 'Shift Reports' },
       { key: '/repeat-customers', icon: <Users size={18} strokeWidth={2} />, label: 'Repeat Customers' },
       { key: '/floor', icon: <LayoutGrid size={18} strokeWidth={2} />, label: 'Floor & POS' },
@@ -72,11 +74,13 @@ const getMenuItems = (role) => {
       { key: '/reservations', icon: <CalendarClock size={18} strokeWidth={2} />, label: 'Reservations & Waitlist' },
       { key: '/repeat-customers', icon: <Users size={18} strokeWidth={2} />, label: 'Repeat Customers' },
       { key: '/orders', icon: <ClipboardList size={18} strokeWidth={2} />, label: 'Orders' },
+      { key: '/data-archives', icon: <Package size={18} />, label: 'Data Archives & Logs' },
       { key: '/shift-reports', icon: <ClipboardList size={18} strokeWidth={2} />, label: 'Shift Reports' },
       { key: '/inventory', icon: <Package size={18} strokeWidth={2} />, label: 'Inventory & Food Cost' },
     ],
     accountant: [
       { key: '/dashboard', icon: <LayoutDashboard size={18} strokeWidth={2} />, label: 'Revenue' },
+      { key: '/data-archives', icon: <Package size={18} />, label: 'Data Archives & Logs' },
       { key: '/shift-reports', icon: <ClipboardList size={18} strokeWidth={2} />, label: 'Shift Reports' },
     ],
     housekeeping: [{ key: '/staff-account', icon: <Users size={18} strokeWidth={2} />, label: 'My account' }],
@@ -173,3 +177,76 @@ const Sidebar = ({ collapsed, mobileOpen, onClose }) => {
 };
 
 export default Sidebar;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

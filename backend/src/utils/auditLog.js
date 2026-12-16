@@ -4,7 +4,8 @@ const logger = require('./logger');
 const SENSITIVE = /password|token|secret|authorization|cookie|key|hash|otp|cvv|pan/i;
 
 function redact(value, depth = 0) {
-  if (value == null || depth > 4) return value;
+  if (depth > 4) return '[omitted]';
+  if (value == null || value instanceof Date || value._bsontype === 'ObjectId') return value;
   if (Array.isArray(value)) return value.slice(0, 50).map((v) => redact(v, depth + 1));
   if (typeof value !== 'object') return value;
   const out = {};
@@ -48,4 +49,77 @@ const logAction = async ({
   }
 };
 
-module.exports = { logAction };
+module.exports = { logAction, redact };
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

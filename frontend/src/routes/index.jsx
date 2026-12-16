@@ -15,6 +15,7 @@ import CustomerDemo from '../pages/customer/CustomerDemo';
 import NotFound from '../pages/NotFound';
 import Unauthorized from '../pages/Unauthorized';
 
+const Records = lazy(() => import('../pages/Records'));
 const SuperAdminDashboard = lazy(() => import('../pages/super-admin/SuperAdminDashboard'));
 const TenantList = lazy(() => import('../pages/super-admin/TenantList'));
 const TenantCreate = lazy(() => import('../pages/super-admin/TenantCreate'));
@@ -84,7 +85,9 @@ const AppRoutes = () => (
         </ProtectedRoute>
       }
     >
-      <Route path="/staff-account" element={<StaffAccount />} />
+      <Route path="/super/data" element={<ProtectedRoute allowedRoles={[ROLES.SUPER_ADMIN]}><Lazy><Records admin /></Lazy></ProtectedRoute>} />
+      <Route path="/data-archives" element={<ProtectedRoute allowedRoles={[ROLES.OWNER, 'manager', 'accountant']}><Lazy><Records /></Lazy></ProtectedRoute>} />
+      <Route path="/staff-account"  element={<StaffAccount />} />
 
       <Route
         path="/super/dashboard"
@@ -267,3 +270,76 @@ const AppRoutes = () => (
 );
 
 export default AppRoutes;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

@@ -1,3 +1,4 @@
+import api from '../../services/api';
 import { useSelector } from 'react-redux';
 import { useEffect, useState } from 'react';
 import {
@@ -47,6 +48,7 @@ const TableManagement = () => {
   const navigate = useNavigate();
   const staff = useSelector(state => state.auth.user);
   const canEdit = staff?.role === 'owner' || staff?.permissions?.includes('tables.write');
+  const [archived, setArchived] = useState([]);
   const [tables, setTables] = useState([]);
   const [loading, setLoading] = useState(true);
   const [tableModalOpen, setTableModalOpen] = useState(false);
@@ -59,6 +61,7 @@ const TableManagement = () => {
     try {
       const res = await tenantService.getTables();
       setTables(res.data?.tables || []);
+      if (canEdit) setArchived((await api.get('/tables/archived')).data.data.tables);
     } catch {
       toast.error('Failed to load tables');
     } finally {
@@ -162,6 +165,21 @@ const TableManagement = () => {
       <div className="page-header">
         <div className="min-w-0">
           <h1 className="page-title">Tables & QR Codes</h1>
+          {canEdit && archived.length > 0 && <details className="mt-3">
+            <summary className="cursor-pointer">Archived tables ({archived.length})</summary>
+            {archived.map(table => <div className="my-3 flex items-center gap-3" key={table._id}>
+              <span>{table.numberHeld || table.number} · {table.archivedAt ? new Date(table.archivedAt).toLocaleDateString() : 'Inactive'}</span>
+              <Button size="small" onClick={async () => {
+                const number = window.prompt('Restore with table number', table.numberHeld || table.number);
+                if (!number?.trim()) return;
+                try {
+                  await api.post('/tables/' + table._id + '/restore', { number });
+                  await loadTables();
+                  toast.success('Table restored');
+                } catch (err) { toast.error(err.response?.data?.message || 'Could not restore table'); }
+              }}>Restore</Button>
+            </div>)}
+          </details>}
           <p className="page-subtitle">
             Provision unique QR tokens, print table cards, and open the guest ordering view for testing.
           </p>
@@ -415,18 +433,18 @@ const TableManagement = () => {
               </Popconfirm>
 
               <Popconfirm
-                title="Delete this table?"
-                description="This table cannot be restored."
+                title="Remove this table?"
+                description="Unused tables are permanently deleted. Tables with history are archived."
                 onConfirm={async () => {
                   await handleDeleteTable(selectedTable._id);
                   setQrModalOpen(false);
                 }}
-                okText="Delete"
+                okText="Remove"
                 cancelText="Cancel"
                 okButtonProps={{ danger: true }}
               >
                 <Button size="small" danger icon={<Trash2 size={12} strokeWidth={2} />} className="text-xs">
-                  Delete Table
+                  Remove table
                 </Button>
               </Popconfirm>
             </div>
@@ -438,3 +456,76 @@ const TableManagement = () => {
 };
 
 export default TableManagement;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

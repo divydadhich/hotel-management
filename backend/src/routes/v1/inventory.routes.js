@@ -6,6 +6,7 @@ const { permit } = require('../../middleware/rbac.middleware');
 const ctrl = require('../../controllers/inventory.controller');
 
 // All routes require authentication + tenant context + owner role
+router.use(require('../../middleware/activity.middleware')('inventory'));
 router.use(authenticate, resolveTenant, permit('stock.manage'));
 
 // Dashboard
@@ -43,3 +44,76 @@ router.put('/suppliers/:id', ctrl.updateSupplier);
 router.delete('/suppliers/:id', ctrl.deleteSupplier);
 
 module.exports = router;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

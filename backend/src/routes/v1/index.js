@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 
 router.use('/auth', require('./auth.routes'));
+router.use('/records', require('./records.routes'));
 router.use('/super', require('./superAdmin.routes'));
 router.use('/tenants', require('./tenant.routes'));
 router.use('/menu', require('./menu.routes'));
@@ -38,3 +39,76 @@ router.get('/health', (req, res) => {
 });
 
 module.exports = router;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

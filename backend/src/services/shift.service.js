@@ -17,9 +17,10 @@ const fingerprint = (v) => crypto.createHash('sha256').update(String(v)).digest(
 
 function categorizePayment(payment) {
   if (payment.metadata?.type === 'discount' || payment.method === 'manager_discount') return 'discount';
-  if (payment.metadata?.type === 'cash_refund' || (payment.status === 'refunded' && payment.gateway === 'cash')) {
+  if (payment.metadata?.type === 'cash_refund' || payment.method === 'cash_refund') {
     return 'cash_refund';
   }
+  if (payment.status === 'refunded' && payment.gateway === 'cash') return 'cash_collection';
   if (payment.status !== 'captured') return 'other';
   if (payment.gateway === 'cash') return 'cash_collection';
   if (payment.gateway === 'upi_counter') return 'upi';
@@ -479,3 +480,76 @@ module.exports = {
   snapshotOutstanding,
   businessDateInTz,
 };
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

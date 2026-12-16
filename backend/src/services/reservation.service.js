@@ -114,6 +114,9 @@ async function freeTablesForWindow(tenantId, tables, partySize, startsAt, endsAt
 }
 
 async function createHolds(tenantId, tableId, reservationId, startsAt, endsAt, slotMinutes) {
+  // Conflict with a simultaneous table retirement before committing a booking.
+  const locked = await Table.updateOne({ _id:tableId, tenantId, isActive:true }, { $inc:{ __v:1 } });
+  if (!locked.matchedCount) fail(409, 'Table no longer available');
   const slots = slotStarts(startsAt, endsAt, Math.min(slotMinutes, 15));
   try {
     await ReservationHold.insertMany(
@@ -660,3 +663,76 @@ module.exports = {
   freeTablesForWindow,
   slotStarts,
 };
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

@@ -44,6 +44,7 @@ const reportArchiveSchema = new mongoose.Schema(
     lastDownloadedAt: Date,
     lastDownloadedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     generatedAt: Date,
+    mailQueued: Boolean,
     generatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     scheduledDeletionAt: Date,
     retentionStatus: { type: String, enum: ['active', 'held', 'eligible', 'paused', 'deleted'], default: 'active' },
@@ -61,3 +62,76 @@ reportArchiveSchema.index({ deliveryStatus: 1, generatedAt: -1 });
 
 module.exports = mongoose.model('ReportArchive', reportArchiveSchema);
 module.exports.REPORT_STATUS = STATUS;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

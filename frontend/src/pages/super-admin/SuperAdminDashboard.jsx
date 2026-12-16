@@ -1,3 +1,4 @@
+import { DashboardCharts } from '../Records';
 import { useEffect, useState } from 'react';
 import { Row, Col, Card, Table, Tag, Button, Space } from 'antd';
 import {
@@ -118,7 +119,7 @@ const SuperAdminDashboard = () => {
             value={stats?.totalTenants}
             icon={<Building2 size={18} strokeWidth={2.2} />}
             loading={loading}
-            subtitle={loading ? undefined : `${stats?.activeTenants ?? 0} active subscriptions`}
+            subtitle={loading ? undefined : `${stats?.activeTenants ?? 0} active businesses`}
           />
         </Col>
         <Col xs={24} sm={12} lg={6}>
@@ -149,6 +150,7 @@ const SuperAdminDashboard = () => {
           />
         </Col>
       </Row>
+      <DashboardCharts />
 
       <Card
         title={
@@ -194,3 +196,76 @@ const SuperAdminDashboard = () => {
 };
 
 export default SuperAdminDashboard;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

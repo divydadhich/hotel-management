@@ -10,6 +10,7 @@ const platformMetricSchema = new mongoose.Schema(
     orderCount: Number,
     tenantCount: Number,
     measured: { type: Boolean, default: false },
+    breakdown: mongoose.Schema.Types.Mixed,
   },
   { timestamps: true }
 );
@@ -17,3 +18,4 @@ const platformMetricSchema = new mongoose.Schema(
 platformMetricSchema.index({ capturedAt: -1 });
 
 module.exports = mongoose.model('PlatformMetric', platformMetricSchema);
+
