@@ -4,6 +4,7 @@ const MenuCategory = require('../models/MenuCategory.model');
 const MenuItem = require('../models/MenuItem.model');
 const ApiResponse = require('../utils/apiResponse');
 const asyncHandler = require('../middleware/asyncHandler');
+const menuCache = require('../lib/menuCache');
 
 // CATEGORIES
 const getCategories = asyncHandler(async (req, res) => {
@@ -24,6 +25,7 @@ const createCategory = asyncHandler(async (req, res) => {
     image,
     sortOrder: sortOrder || 0,
   });
+  await menuCache.invalidate(req.tenantId);
   return ApiResponse.success(res, { category }, 'Category created', 201);
 });
 
@@ -35,6 +37,7 @@ const updateCategory = asyncHandler(async (req, res) => {
     { new: true, runValidators: true }
   );
   if (!category) return ApiResponse.error(res, 'Category not found', 404);
+  await menuCache.invalidate(req.tenantId);
   return ApiResponse.success(res, { category }, 'Category updated');
 });
 
@@ -46,6 +49,7 @@ const deleteCategory = asyncHandler(async (req, res) => {
   }
   const deleted = await MenuCategory.findOneAndDelete({ _id: req.params.id, tenantId: req.tenantId });
   if (!deleted) return ApiResponse.error(res, 'Category not found', 404);
+  await menuCache.invalidate(req.tenantId);
   return ApiResponse.success(res, null, 'Category deleted');
 });
 
@@ -99,6 +103,7 @@ const createMenuItem = asyncHandler(async (req, res) => {
     station: station === 'barista' ? 'barista' : 'kitchen',
   });
 
+  await menuCache.invalidate(req.tenantId);
   return ApiResponse.success(res, { item }, 'Menu item created', 201);
 });
 
@@ -111,12 +116,14 @@ const updateMenuItem = asyncHandler(async (req, res) => {
     { new: true, runValidators: true }
   );
   if (!item) return ApiResponse.error(res, 'Menu item not found', 404);
+  await menuCache.invalidate(req.tenantId);
   return ApiResponse.success(res, { item }, 'Menu item updated');
 });
 
 const deleteMenuItem = asyncHandler(async (req, res) => {
   const item = await MenuItem.findOneAndDelete({ _id: req.params.id, tenantId: req.tenantId });
   if (!item) return ApiResponse.error(res, 'Menu item not found', 404);
+  await menuCache.invalidate(req.tenantId);
   return ApiResponse.success(res, null, 'Menu item deleted');
 });
 
@@ -126,6 +133,7 @@ const toggleAvailability = asyncHandler(async (req, res) => {
 
   item.isAvailable = !item.isAvailable;
   await item.save();
+  await menuCache.invalidate(req.tenantId);
   return ApiResponse.success(res, { item }, `Item is now ${item.isAvailable ? 'available' : 'unavailable'}`);
 });
 

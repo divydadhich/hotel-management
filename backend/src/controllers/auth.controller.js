@@ -18,6 +18,12 @@ const ACCESS_COOKIE_OPTIONS = {
   maxAge: 15 * 60 * 1000,
 };
 
+const CLEAR_COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'lax',
+};
+
 const login = asyncHandler(async (req, res) => {
   const { email, password, tenantId, propertySlug } = req.body;
   if (!email || !password) return ApiResponse.error(res, 'Email and password are required', 400);
@@ -47,14 +53,14 @@ const refresh = asyncHandler(async (req, res) => {
 
 const logout = asyncHandler(async (req, res) => {
   await authService.logout(req.user.userId, req.user.sid);
-  res.clearCookie('refreshToken');
-  res.clearCookie('accessToken');
+  res.clearCookie('refreshToken', CLEAR_COOKIE_OPTIONS);
+  res.clearCookie('accessToken', CLEAR_COOKIE_OPTIONS);
   return ApiResponse.success(res, null, 'Logged out successfully');
 });
 
 const getMe = asyncHandler(async (req, res) => {
   const User = require('../models/User.model');
-  const user = await User.findById(req.user.userId).select('-passwordHash -refreshTokens').lean();
+  const user = await User.findById(req.user.userId).select('-passwordHash -refreshTokens -__v').lean();
   if (!user) return ApiResponse.error(res, 'User not found', 404);
   return ApiResponse.success(res, { user }, 'User fetched');
 });

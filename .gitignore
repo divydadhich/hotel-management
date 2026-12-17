@@ -1,23 +1,35 @@
-cat > .gitignore <<'EOF'
 # Dependencies
 **/node_modules/
 
 # Build files
 **/dist/
 **/build/
+**/coverage/
 
-# Environment variables
+# Environment variables and local credentials
 **/.env
 **/.env.*
 !**/.env.example
+**/*.local
 
 # Logs
-*.log
+**/logs/
+**/*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Generated private archives, backups, and email previews
+**/private-archives/
+**/backups/
+**/mail-preview/
+**/*.enc
+**/*.eml
 
 # Editor files
 .vscode/
+.idea/
 
 # System files
 .DS_Store
 Thumbs.db
-EOF

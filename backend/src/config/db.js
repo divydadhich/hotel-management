@@ -1,6 +1,9 @@
-
 const mongoose = require('mongoose');
 const logger = require('../utils/logger');
+
+function redactUriCredentials(message = '') {
+  return String(message).replace(/(mongodb(?:\+srv)?:\/\/)[^@\s]+@/gi, '$1***:***@');
+}
 
 const connectDB = async () => {
   const mongoUri = process.env.MONGODB_URI;
@@ -22,7 +25,7 @@ const connectDB = async () => {
       break;
     } catch (err) {
       logger.error(
-        `MongoDB connection error: ${err.message}. Retries left: ${retries - 1}`
+        `MongoDB connection error: ${redactUriCredentials(err.message)}. Retries left: ${retries - 1}`
       );
 
       retries -= 1;
@@ -32,7 +35,7 @@ const connectDB = async () => {
         process.exit(1);
       }
 
-      await new Promise(res => setTimeout(res, 5000));
+      await new Promise((res) => setTimeout(res, 5000));
     }
   }
 };
@@ -41,4 +44,4 @@ mongoose.connection.on('disconnected', () => {
   logger.warn('MongoDB disconnected');
 });
 
-module.exports = { connectDB };
+module.exports = { connectDB, redactUriCredentials };

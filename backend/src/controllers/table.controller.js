@@ -34,6 +34,7 @@ const createTable = asyncHandler(async (req, res) => {
   if (existing) return ApiResponse.error(res, `Table ${number} already exists`, 409);
 
   const tenant = await Tenant.findById(req.tenantId).lean();
+  if (!tenant) return ApiResponse.error(res, 'Tenant not found', 404);
   const token = crypto.randomBytes(24).toString('hex');
   const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
   const { url, qrCodeUrl } = await generateQR(frontendUrl, tenant.slug, token);
@@ -65,7 +66,11 @@ const createTable = asyncHandler(async (req, res) => {
 const updateTable = asyncHandler(async (req, res) => {
   const { number, label, capacity, status, description, isActive } = req.body;
   const updateData = {};
-  if (number) updateData.number = number;
+  if (number) {
+    const conflict = await Table.findOne({ tenantId: req.tenantId, number, isActive: true, _id: { $ne: req.params.id } });
+    if (conflict) return ApiResponse.error(res, `Table ${number} already exists`, 409);
+    updateData.number = number;
+  }
   if (label !== undefined) updateData.label = label;
   if (capacity !== undefined) updateData.capacity = capacity;
   if (status) updateData.status = status;
@@ -86,6 +91,7 @@ const regenerateQR = asyncHandler(async (req, res) => {
   if (!table) return ApiResponse.error(res, 'Table not found', 404);
 
   const tenant = await Tenant.findById(req.tenantId).lean();
+  if (!tenant) return ApiResponse.error(res, 'Tenant not found', 404);
   const token = crypto.randomBytes(24).toString('hex');
   const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
   const { url, qrCodeUrl } = await generateQR(frontendUrl, tenant.slug, token);

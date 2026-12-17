@@ -24,8 +24,9 @@ build/
 .vscode/
 .idea/
 
+# Generated private archives, backups, and email previews
 private-archives/
 backups/
+mail-preview/
 *.enc
 *.eml
-

@@ -9,9 +9,12 @@ const rolePermissions = {
   accountant: ['analytics.read','orders.read','bills.read','shifts.read','loyalty.read','reports.read','audit.read'],
   housekeeping: [],
 };
+
 function can(user, capability) {
+  if (typeof capability !== 'string' || !capability) return false;
   if (!Object.hasOwn(rolePermissions, user?.role)) return false;
   return rolePermissions[user.role].includes(capability) ||
     (rolePermissions.owner.includes(capability) && user.permissions?.includes(capability) === true);
 }
+
 module.exports = { can, rolePermissions };
